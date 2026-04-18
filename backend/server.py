@@ -1098,6 +1098,13 @@ async def block_user(payload: BlockRequest, current: User = Depends(get_current_
     return {"ok": True}
 
 
+@api_router.delete("/callbacks/{user_id}")
+async def remove_callback(user_id: str, current: User = Depends(get_current_user)):
+    """Remove a person from the current user's Call Sheet (Call Back list)."""
+    await db.likes.delete_one({"liker_id": current.user_id, "liked_id": user_id})
+    return {"ok": True}
+
+
 # =========================
 # CALL BACK LIST & CALL SHEET (Audition)
 # =========================

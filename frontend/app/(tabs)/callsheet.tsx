@@ -90,6 +90,15 @@ export default function CallSheetScreen() {
     }
   };
 
+  const removeFromCallbacks = async (userId: string) => {
+    try {
+      await api.delete(`/callbacks/${userId}`);
+      await load();
+    } catch {
+      Alert.alert("Error", "Failed to remove");
+    }
+  };
+
   const renderCallback = ({ item }: { item: CallBack }) => {
     const photo = item.photos?.[0]?.data || item.photos?.[0]?.url;
     const canPromote = callsheet && callsheet.slots_used < callsheet.slots_total;
@@ -125,6 +134,18 @@ export default function CallSheetScreen() {
         >
           <Ionicons name="star" size={14} color={colors.accent} />
           <Text style={styles.promoteText}>AUDITION</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={`callback-remove-${item.user_id}`}
+          onPress={() =>
+            Alert.alert("Remove from Call Sheet?", `${item.name} will be removed from your Call Sheet.`, [
+              { text: "Cancel", style: "cancel" },
+              { text: "Remove", style: "destructive", onPress: () => removeFromCallbacks(item.user_id) },
+            ])
+          }
+          style={styles.removeBtn}
+        >
+          <Ionicons name="close" size={16} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
     );

@@ -34,6 +34,7 @@ export default function Discover() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
   const [showMatch, setShowMatch] = useState<{ match_id: string; other: Profile } | null>(null);
+  const [showFull, setShowFull] = useState<{ target: Profile; callbacks: any[] } | null>(null);
   const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
   const [industries, setIndustries] = useState<{ id: string; name: string }[]>([]);
   const [filters, setFilters] = useState<FilterState>({ roles: [], industries: [] });
@@ -73,17 +74,55 @@ export default function Discover() {
 
   const current = profiles[currentIdx];
 
+  const performLike = async (target: Profile, onMatchCreated?: (matchId: string) => void) => {
+    try {
+      const { data } = await api.post("/likes", { liked_user_id: target.user_id });
+      if (data.is_match) {
+        if (onMatchCreated) onMatchCreated(data.match_id);
+        else setShowMatch({ match_id: data.match_id, other: target });
+      }
+      return { ok: true };
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail || "";
+      if (e?.response?.status === 400 && detail.toLowerCase().includes("full")) {
+        // Fetch current Call Sheet so user can pick someone to replace
+        try {
+          const { data: cbs } = await api.get("/callbacks");
+          setShowFull({ target, callbacks: cbs });
+        } catch {
+          Alert.alert("Call Sheet full", detail);
+        }
+        return { ok: false, full: true };
+      }
+      console.error("Like failed", e);
+      return { ok: false };
+    }
+  };
+
   const handleLike = async () => {
     if (!current) return;
     const target = current;
     setCurrentIdx((i) => i + 1);
+    const res = await performLike(target);
+    if (res && !res.ok && res.full) {
+      // Undo the index advance so if user cancels the replace modal, they can try again later
+      setCurrentIdx((i) => Math.max(0, i - 1));
+    }
+  };
+
+  const replaceWith = async (oldUserId: string) => {
+    if (!showFull) return;
+    const target = showFull.target;
     try {
-      const { data } = await api.post("/likes", { liked_user_id: target.user_id });
-      if (data.is_match) {
-        setShowMatch({ match_id: data.match_id, other: target });
+      await api.delete(`/callbacks/${oldUserId}`);
+      const res = await performLike(target);
+      setShowFull(null);
+      if (res.ok) {
+        // Move past the target now that it succeeded
+        setCurrentIdx((i) => Math.min(profiles.length, i + 1));
       }
-    } catch (e) {
-      console.error("Like failed", e);
+    } catch (e: any) {
+      Alert.alert("Couldn't replace", e?.response?.data?.detail || "Try again.");
     }
   };
 
@@ -314,6 +353,67 @@ export default function Discover() {
         </View>
       </Modal>
 
+      {/* Call Sheet FULL replacement modal */}
+      <Modal visible={!!showFull} transparent animationType="slide" onRequestClose={() => setShowFull(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.sheetHandle} />
+            <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }}>
+              <Text style={[typography.label, { color: colors.accent }]}>CALL SHEET FULL</Text>
+              <Text style={[typography.h2, { marginTop: 4 }]}>Your Call Sheet has 10 people.</Text>
+              <Text style={[typography.body, { color: colors.textMuted, marginTop: 6 }]}>
+                Pick someone to remove so you can add {showFull?.target?.name || "this profile"}.
+              </Text>
+              <View style={{ height: spacing.md }} />
+              {(showFull?.callbacks || []).map((cb: any) => {
+                const ph = cb.photos?.[0]?.data || cb.photos?.[0]?.url;
+                return (
+                  <TouchableOpacity
+                    key={cb.user_id}
+                    testID={`replace-candidate-${cb.user_id}`}
+                    onPress={() =>
+                      Alert.alert(
+                        "Replace?",
+                        `Remove ${cb.name} and add ${showFull?.target?.name || "new profile"} to your Call Sheet?`,
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          { text: "Replace", style: "destructive", onPress: () => replaceWith(cb.user_id) },
+                        ]
+                      )
+                    }
+                    style={styles.replaceRow}
+                  >
+                    {ph ? (
+                      <Image source={{ uri: ph }} style={styles.replaceAvatar} />
+                    ) : (
+                      <View style={[styles.replaceAvatar, { backgroundColor: colors.surface }]} />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "600" }}>
+                        {cb.name}
+                        {cb.age ? <Text style={{ color: colors.textMuted, fontWeight: "400" }}>, {cb.age}</Text> : null}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
+                        {(cb.roles || []).slice(0, 2).join(" · ")}
+                      </Text>
+                    </View>
+                    <Ionicons name="swap-horizontal" size={20} color={colors.accent} />
+                  </TouchableOpacity>
+                );
+              })}
+              <View style={{ height: spacing.md }} />
+              <Button
+                label="Cancel — keep my list"
+                variant="ghost"
+                testID="replace-cancel-btn"
+                onPress={() => setShowFull(null)}
+                fullWidth
+              />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Match celebration */}
       <Modal visible={!!showMatch} transparent animationType="fade" onRequestClose={() => setShowMatch(null)}>
         <View style={styles.matchBackdrop}>
@@ -529,4 +629,14 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 460,
   },
+  replaceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  replaceAvatar: { width: 50, height: 50, borderRadius: 25 },
 });

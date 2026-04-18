@@ -5,7 +5,8 @@ import { Platform, StyleSheet, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { colors } from "../../src/theme";
 
-const TabIconDiscover = ({ color }: { color: string }) => <Ionicons name="sparkles-outline" size={22} color={color} />;
+const TabIconAgency = ({ color }: { color: string }) => <Ionicons name="sparkles-outline" size={22} color={color} />;
+const TabIconCallSheet = ({ color }: { color: string }) => <Ionicons name="bookmark-outline" size={22} color={color} />;
 const TabIconMatches = ({ color }: { color: string }) => <Ionicons name="chatbubbles-outline" size={22} color={color} />;
 const TabIconProfile = ({ color }: { color: string }) => <Ionicons name="person-outline" size={22} color={color} />;
 const TabBg = () =>
@@ -25,15 +26,16 @@ export default function TabsLayout() {
         tabBarStyle: styles.tabBar,
         tabBarBackground: TabBg,
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: "600",
-          letterSpacing: 1.2,
+          letterSpacing: 1.1,
           textTransform: "uppercase",
         },
       }}
     >
-      <Tabs.Screen name="discover" options={{ title: "Discover", tabBarIcon: TabIconDiscover }} />
-      <Tabs.Screen name="matches" options={{ title: "Matches", tabBarIcon: TabIconMatches }} />
+      <Tabs.Screen name="discover" options={{ title: "Agency", tabBarIcon: TabIconAgency }} />
+      <Tabs.Screen name="callsheet" options={{ title: "Call Sheet", tabBarIcon: TabIconCallSheet }} />
+      <Tabs.Screen name="matches" options={{ title: "Rehearsal", tabBarIcon: TabIconMatches }} />
       <Tabs.Screen name="me" options={{ title: "Profile", tabBarIcon: TabIconProfile }} />
     </Tabs>
   );

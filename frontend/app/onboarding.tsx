@@ -27,7 +27,14 @@ const TRAVEL_FREQ = ["Low", "Medium", "High"];
 const RELATIONSHIP_INTENTS = ["Long-term", "Short-term", "Casual", "Figuring it out"];
 const GENDERS = ["Female", "Male", "Non-binary", "Prefer to self-describe"];
 const ORIENTATIONS = ["Straight", "Gay", "Bi", "Queer", "Prefer not to say"];
-const ALLOWED_CITIES = ["Pittsburgh, PA", "Austin, TX", "Atlanta, GA"];
+const STATES = [
+  { code: "PA", name: "Pennsylvania" },
+  { code: "TX", name: "Texas" },
+  { code: "GA", name: "Georgia" },
+  { code: "CA", name: "California" },
+  { code: "NY", name: "New York" },
+  { code: "IL", name: "Illinois" },
+];
 
 const MIN_PHOTOS = 3;
 const MAX_PHOTOS = 6;
@@ -49,7 +56,8 @@ export default function Onboarding() {
   const [age, setAge] = useState("");
   const [gender, setGender] = useState("");
   const [orientation, setOrientation] = useState("");
-  const [location, setLocation] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
   const [bio, setBio] = useState("");
   const [currentlyOn, setCurrentlyOn] = useState("");
   const [portfolioUrl, setPortfolioUrl] = useState("");
@@ -134,7 +142,7 @@ export default function Onboarding() {
   const stepValid = useMemo(() => {
     switch (step) {
       case 0: // basics
-        return name.trim().length > 0 && age && Number(age) >= 18 && location.trim().length > 0;
+        return name.trim().length > 0 && !!age && Number(age) >= 18 && city.trim().length > 0 && !!state;
       case 1: // roles
         return roles.length > 0;
       case 2: // industries
@@ -150,7 +158,7 @@ export default function Onboarding() {
       default:
         return true;
     }
-  }, [step, name, age, location, roles, industries, workStyle, travel, intent, photos, bio]);
+  }, [step, name, age, city, state, roles, industries, workStyle, travel, intent, photos, bio]);
 
   const totalSteps = 7;
   const progress = ((step + 1) / totalSteps) * 100;
@@ -175,7 +183,8 @@ export default function Onboarding() {
         age: ageNum,
         gender: gender || null,
         orientation: orientation || null,
-        location: location.trim(),
+        city: city.trim(),
+        state: state,
         bio: bio.trim(),
         relationship_intent: intent,
         work_style: workStyle,
@@ -245,15 +254,22 @@ export default function Onboarding() {
                 keyboardType="number-pad"
                 maxLength={3}
               />
-              <OptionGroup
+              <Input
+                testID="ob-city-input"
                 label="City"
-                options={ALLOWED_CITIES}
-                value={location}
-                onSelect={setLocation}
-                testIdPrefix="ob-city"
+                value={city}
+                onChangeText={setCity}
+                placeholder="Pittsburgh"
+              />
+              <OptionGroup
+                label="State"
+                options={STATES.map((s) => s.code)}
+                value={state}
+                onSelect={setState}
+                testIdPrefix="ob-state"
               />
               <Text style={{ ...typography.caption, color: colors.textMuted, marginTop: -spacing.sm }}>
-                Reel Connection is currently live in three cities.
+                Reel Connection is live in Pennsylvania, Texas, Georgia, California, New York, and Illinois.
               </Text>
               <OptionGroup label="Gender" options={GENDERS} value={gender} onSelect={setGender} testIdPrefix="ob-gender" />
               <OptionGroup label="Orientation (optional)" options={ORIENTATIONS} value={orientation} onSelect={setOrientation} testIdPrefix="ob-orientation" />

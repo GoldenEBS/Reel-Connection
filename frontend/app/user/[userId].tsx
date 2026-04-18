@@ -165,6 +165,11 @@ export default function UserProfileView() {
             {profile.name}
             {profile.age ? <Text style={{ fontWeight: "400", color: colors.textSecondary }}>, {profile.age}</Text> : null}
           </Text>
+          {profile.genre ? (
+            <Text style={{ fontFamily: "Georgia", fontStyle: "italic", color: colors.textMuted, fontSize: 16, marginTop: 2 }}>
+              ({profile.genre})
+            </Text>
+          ) : null}
           {profile.location ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
               <Ionicons name="location-outline" size={16} color={colors.textMuted} />

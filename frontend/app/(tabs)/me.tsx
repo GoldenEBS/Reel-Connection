@@ -61,10 +61,15 @@ export default function Me() {
                 </View>
               )}
               <View style={styles.heroOverlay}>
-                <Text style={styles.heroName}>
-                  {profile.name}
-                  {profile.age ? <Text style={{ fontWeight: "400" }}>, {profile.age}</Text> : null}
-                </Text>
+          <Text style={styles.heroName}>
+            {profile.name}
+            {profile.age ? <Text style={{ fontWeight: "400" }}>, {profile.age}</Text> : null}
+          </Text>
+          {profile.genre ? (
+            <Text style={{ fontFamily: "Georgia", fontStyle: "italic", color: colors.textSecondary, fontSize: 15, marginTop: 2 }}>
+              ({profile.genre})
+            </Text>
+          ) : null}
                 {profile.location ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                     <Ionicons name="location-outline" size={14} color={colors.textSecondary} />

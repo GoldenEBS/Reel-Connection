@@ -107,7 +107,7 @@ export default function Discover() {
       <View style={styles.header}>
         <View>
           <Text style={[typography.label, { color: colors.accent }]}>REEL · CONNECTION</Text>
-          <Text style={typography.h2}>Discover</Text>
+          <Text style={typography.h2}>The Agency</Text>
         </View>
         <TouchableOpacity
           testID="discover-filters-btn"
@@ -151,11 +151,12 @@ export default function Discover() {
               style={styles.gradient}
             />
             <View style={styles.cardContent}>
-              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}>
+              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: spacing.sm, flexWrap: "wrap" }}>
                 <Text style={styles.cardName}>
                   {current.name}
                   {current.age ? <Text style={styles.cardAge}>, {current.age}</Text> : null}
                 </Text>
+                {current.genre ? <Text style={styles.cardGenre}>({current.genre})</Text> : null}
               </View>
               {current.location ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -184,20 +185,22 @@ export default function Discover() {
 
           <View style={styles.actions}>
             <TouchableOpacity
-              testID="discover-pass-btn"
+              testID="agency-cut-btn"
               onPress={handlePass}
               style={[styles.actionBtn, styles.passBtn]}
               activeOpacity={0.8}
             >
-              <Ionicons name="close" size={30} color={colors.textPrimary} />
+              <Ionicons name="close" size={26} color={colors.textPrimary} />
+              <Text style={styles.actionLabel}>CUT</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              testID="discover-like-btn"
+              testID="agency-callback-btn"
               onPress={handleLike}
               style={[styles.actionBtn, styles.likeBtn]}
               activeOpacity={0.8}
             >
-              <Ionicons name="heart" size={28} color={colors.background} />
+              <Ionicons name="call-outline" size={24} color={colors.background} />
+              <Text style={[styles.actionLabel, { color: colors.background }]}>CALL BACK</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -430,6 +433,13 @@ const styles = StyleSheet.create({
   },
   cardName: { ...typography.h1, fontSize: 34, lineHeight: 38, color: colors.textPrimary },
   cardAge: { ...typography.h1, fontSize: 26, color: colors.textSecondary, fontWeight: "400" },
+  cardGenre: {
+    fontFamily: "Georgia",
+    fontStyle: "italic",
+    color: colors.textMuted,
+    fontSize: 16,
+    fontWeight: "300",
+  },
   cardMeta: { color: colors.textSecondary, fontSize: 14 },
   cardChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
   cardChip: {
@@ -451,12 +461,16 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   actionBtn: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    paddingHorizontal: spacing.lg,
+    height: 56,
+    borderRadius: 28,
     alignItems: "center",
     justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+    minWidth: 140,
   },
+  actionLabel: { fontSize: 13, fontWeight: "700", letterSpacing: 1.2, color: colors.textPrimary },
   passBtn: {
     backgroundColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,

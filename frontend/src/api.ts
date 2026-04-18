@@ -41,9 +41,12 @@ export type User = {
 export type Profile = {
   user_id: string;
   name: string;
+  genre?: string;
   age?: number;
   gender?: string;
   orientation?: string;
+  city?: string;
+  state?: string;
   location?: string;
   bio?: string;
   relationship_intent?: string;
@@ -55,6 +58,8 @@ export type Profile = {
   industries: string[];
   photos: { id: string; url?: string; data?: string; order: number }[];
   prompt_answers: { prompt_id: string; question: string; answer: string }[];
+  icebreakers: { id: string; question: string }[];
+  voice_tag?: { data: string; duration?: number } | null;
   preferences: Record<string, any>;
   onboarding_complete: boolean;
 };

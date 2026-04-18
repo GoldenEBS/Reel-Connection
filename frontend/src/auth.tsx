@@ -5,7 +5,7 @@ type AuthState = {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (email: string, password: string, name: string) => Promise<User>;
+  register: (email: string, password: string, name: string, genre?: string) => Promise<User>;
   googleSession: (sessionId: string) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<User | null>;
@@ -48,8 +48,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data.user as User;
   }, []);
 
-  const register = useCallback(async (email: string, password: string, name: string) => {
-    const { data } = await api.post("/auth/register", { email, password, name });
+  const register = useCallback(async (email: string, password: string, name: string, genre?: string) => {
+    const { data } = await api.post("/auth/register", { email, password, name, genre });
     await storage.setToken(data.session_token);
     setUser(data.user);
     return data.user as User;

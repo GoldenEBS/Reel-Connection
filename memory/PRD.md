@@ -1,73 +1,78 @@
-# SetMatch - Product Requirements Document
+# Reel Connection - Product Requirements Document
 
 ## Overview
-SetMatch is a niche dating platform for **media production professionals and entertainment creatives** (filmmakers, videographers, editors, photographers, producers, actors, writers, designers, audio engineers). Users match on creative profession, lifestyle, artistic interests, and relationship intent — not just photos and proximity.
+**Reel Connection** (formerly SetMatch) is a niche dating platform for media production professionals and entertainment creatives. Users match on creative profession, lifestyle, and relationship intent — not just photos & proximity.
+
+## Branding Language (core vocab)
+- **The Agency** — the discovery feed
+- **Cut** — swipe left / pass
+- **Call Back** — swipe right / like (fills Call Back list, max 10)
+- **Call Sheet** — the page housing Call Backs + Audition
+- **Audition** — your top picks (3 slots base, +3 purchasable → 6 max)
+- **Rehearsal** — matched chat. 6 distinct chat days unlocks video
+- **Call to Set** — in-person date planning with privacy-first midpoint venue
+
+## Geography
+Live in 6 states (state-level restriction). City is free-text inside the state.
+- PA, TX, GA, CA, NY, IL
 
 ## Tech Stack
-- **Frontend**: React Native + Expo (SDK 54), Expo Router (file-based routing), TypeScript
-- **Backend**: FastAPI (Python) with Motor (async MongoDB driver)
-- **Database**: MongoDB (local)
-- **Auth**: Custom email/password (bcrypt + Bearer session tokens) + Emergent Google OAuth
+- Frontend: Expo SDK 54, React Native, Expo Router, TypeScript
+- Backend: FastAPI + Motor (MongoDB), bcrypt, httpx
+- Design: dark cinematic/editorial with Georgia serif headings + amber `#E97B15` accent
 
-## Core Features (MVP Complete)
-1. **Authentication** — Email/password register & login; Emergent Google OAuth for web preview
-2. **Onboarding** — 7-step wizard (basics → roles → industries → lifestyle → photos → bio/prompts → preferences)
-3. **Discovery feed** — Full-bleed card UI with name, age, location, roles, bio; Like / Pass actions
-4. **Matching** — Mutual like creates a match; "Cut. It's a match." celebration modal
-5. **Messaging** — Polling-based chat (4-second interval); threaded message bubbles
-6. **Filters** — Age range, roles, industries, relationship intent (bottom-sheet)
-7. **Profile views** — Self profile + other user profile with photo gallery, prompts, lifestyle, portfolio
-8. **Safety** — Block user, Report user (6 predefined reasons)
-9. **Seed data** — 12 pre-seeded creative demo profiles; 9 roles, 7 industries, 5 prompts
+## Core Features (Shipped)
+1. **Authentication** — email/password (bcrypt) + Emergent Google OAuth (web)
+2. **Favorite Genre** — required at registration; displayed in parentheses next to name everywhere
+3. **Onboarding** — 7-step: basics (city+state+gender) → roles → industries → lifestyle → photos → bio/prompts → auto-computed age prefs (±5 from user age, floor 18)
+4. **The Agency** — card feed with `Cut` / `Call Back` actions
+5. **Call Back list** — automatic from Call Back swipes, max 10
+6. **Call Sheet / Audition** — promote from Call Backs into top 3 slots; buy +1 (up to +3). When promoted, the Call Back slot reopens
+7. **Rehearsal** — mutual Call Back → match → chat. Polling-based messaging
+8. **Rehearsal counter** — 6 distinct chat days → `video_unlocked: true`
+9. **Call to Set** — date planning with midpoint venue hint (never reveals exact addresses)
+10. **Icebreakers** — backend pool of 12 questions; random 3 endpoint
+11. **Voice Tag** — profile field (data + duration)
+12. **Safety** — Block, Report (6 reasons)
 
-## Route Map (Expo Router)
-- `/` — splash/router (redirects based on auth + onboarding state)
-- `/welcome` — unauthenticated landing
-- `/login`, `/register` — auth screens
-- `/onboarding` — multi-step profile creation
-- `/(tabs)/discover` — discovery feed (tab)
-- `/(tabs)/matches` — matches list (tab)
-- `/(tabs)/me` — self profile (tab)
-- `/chat/[matchId]` — chat thread
-- `/user/[userId]` — other user profile view
-
-## API Surface (`/api` prefix)
-**Auth**: POST /auth/register, /auth/login, /auth/google/session, /auth/logout, GET /auth/me
-**Reference**: GET /roles, /industries, /prompts
-**Profile**: GET /profile/me, PUT /profile/me, GET /profile/{user_id}
-**Discovery**: GET /discover (filters: min_age, max_age, roles, industries, relationship_intent)
-**Matching**: POST /likes, POST /passes, GET /matches
-**Messaging**: GET /messages/{match_id}, POST /messages
-**Safety**: POST /reports, POST /blocks
+## Key API Endpoints
+- `/api/auth/*` — register (with genre), login, google/session, me, logout
+- `/api/roles`, `/industries`, `/prompts`, `/genres`, `/states`, `/icebreakers`, `/icebreakers/random`
+- `/api/profile/me` (GET/PUT) — state enforcement; auto age preferences (±5); builds `"city, ST"` location
+- `/api/discover` — filtered card feed
+- `/api/likes` — Call Back (capped at 10 active), `/api/passes` — Cut
+- `/api/callbacks` — Call Back list w/ mutual flag
+- `/api/callsheet` (GET/POST/DELETE, POST /buy-slot) — Audition (3 slots + up to 3 purchasable). **MOCKED**: `/buy-slot` bypasses payments (tier system pending)
+- `/api/rehearsal/{match_id}` — session count + `video_unlocked` boolean
+- `/api/call-to-set/{match_id}/suggest-venue` — state-midpoint hint, no exact addresses
+- `/api/call-to-set` (POST, GET by match) — plan date
+- `/api/messages`, `/api/matches`, `/api/reports`, `/api/blocks`
 
 ## Data Model (MongoDB)
-- `users` — auth identity (user_id, email, password_hash, auth_provider, onboarding_complete)
-- `user_sessions` — bearer session tokens with timezone-aware expiry
-- `profiles` — full profile (1:1 with users) incl. photos (base64), roles, industries, prompts, preferences
-- `roles`, `industries`, `prompts` — reference collections (auto-seeded on startup)
-- `likes` — liker_id + liked_id (unique pair); supports is_pass flag
-- `matches` — match_id, user1_id, user2_id, matched_at
-- `messages` — id, match_id, sender_id, message_text, created_at
-- `reports`, `blocks` — safety collections
-
-## Design System
-- Theme: dark cinematic/editorial aesthetic (Archetype 5 — Jewel & Luxury)
-- Primary background `#0A0A0B`, surface `#121214`, accent `#E97B15` (amber/ember)
-- Typography: Georgia serif headings + system sans body
-- Test IDs on every interactive element (kebab-case)
+- users, user_sessions, profiles (+ `genre`, `city`, `state`, `icebreakers`, `voice_tag`)
+- roles, industries, prompts (seeded on startup)
+- likes (now carries `is_pass`, `promoted_to_callsheet`)
+- matches, messages
+- **call_sheets** — { user_id, picks: [{user_id, added_at}], extra_slots }
+- **call_to_sets** — { id, match_id, scheduled_for, venue_name, address, notes, planned_by }
+- reports, blocks
 
 ## Smart Business Enhancement
-**Creative DNA Matching (future)**: Score compatibility based on overlapping roles + industries + work style, surfacing higher-signal matches first. Foundation in place (roles/industries stored as arrays, ready for aggregation pipeline).
+**Sponsor-venue midpoint**: Call to Set recommends a neutral halfway point (state-capital midpoint today) and is primed to slot in paid partner venues — a direct revenue lane (venue placement fees) that also serves as a privacy differentiator. Mid-point coordinates computed server-side; neither user's actual address is ever revealed.
 
-## Not Built (Deferred)
-- AI-powered matching
-- Video intros
-- Subscriptions / payments
-- Advanced moderation queue
-- Social feeds / portfolio hosting
-- Distance-based location (city text only)
+## MOCKED / Placeholder Elements
+- `/api/callsheet/buy-slot` — adds slot without real payment processing. Response includes `"MOCKED"` note. Real payments (tiers + in-app purchase) to come.
+- Sponsor venue in `suggest-venue` response — currently `null`; partnership pipeline pending.
 
-## Known Limitations
-- Google OAuth works on web preview only (mobile native deep-link requires eject/custom scheme).
-- Messaging uses 4s polling rather than WebSocket (user-chosen MVP approach).
-- No push notifications.
+## Known Limitations / Pending UI
+- ⚠ Icebreaker selector UI in onboarding — backend ready, UI not yet added
+- ⚠ Voice tag recorder UI — field exists in profile; record button/player not yet added
+- ⚠ Call to Set form inside chat — endpoint ready, UI form not yet wired
+- ⚠ Rehearsal session counter badge in chat — endpoint ready, no visual yet
+- Google OAuth works on web preview only (no mobile deep-link scheme)
+
+## Deferred (Future)
+- Tier system / paid subscriptions
+- Push notifications
+- Native video chat once Rehearsal unlock triggers
+- AI compatibility scoring on role/industry overlap

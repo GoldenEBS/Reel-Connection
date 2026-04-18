@@ -77,8 +77,8 @@ export default function Matches() {
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.header}>
-        <Text style={[typography.label, { color: colors.accent }]}>YOUR CAST</Text>
-        <Text style={typography.h2}>Matches</Text>
+        <Text style={[typography.label, { color: colors.accent }]}>REHEARSAL</Text>
+        <Text style={typography.h2}>Your scenes</Text>
       </View>
 
       {loading ? (

@@ -45,6 +45,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
     name: str
+    genre: Optional[str] = None
 
 
 class LoginRequest(BaseModel):
@@ -64,10 +65,13 @@ class AuthResponse(BaseModel):
 class Profile(BaseModel):
     user_id: str
     name: str
+    genre: Optional[str] = None
     age: Optional[int] = None
     gender: Optional[str] = None
     orientation: Optional[str] = None
-    location: Optional[str] = None
+    location: Optional[str] = None  # formatted "City, ST"
+    city: Optional[str] = None
+    state: Optional[str] = None
     bio: Optional[str] = None
     relationship_intent: Optional[str] = None
     work_style: Optional[str] = None
@@ -76,9 +80,11 @@ class Profile(BaseModel):
     portfolio_url: Optional[str] = None
     roles: List[str] = []
     industries: List[str] = []
-    photos: List[Dict[str, Any]] = []  # [{id, data, order}]
-    prompt_answers: List[Dict[str, str]] = []  # [{prompt_id, question, answer}]
-    preferences: Dict[str, Any] = {}  # {min_age, max_age, preferred_genders, etc}
+    photos: List[Dict[str, Any]] = []
+    prompt_answers: List[Dict[str, str]] = []
+    icebreakers: List[Dict[str, str]] = []  # [{id, question}] user picked to display
+    voice_tag: Optional[Dict[str, Any]] = None  # {data, duration}
+    preferences: Dict[str, Any] = {}
     onboarding_complete: bool = False
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -86,10 +92,12 @@ class Profile(BaseModel):
 
 class ProfileUpdateRequest(BaseModel):
     name: Optional[str] = None
+    genre: Optional[str] = None
     age: Optional[int] = None
     gender: Optional[str] = None
     orientation: Optional[str] = None
-    location: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
     bio: Optional[str] = None
     relationship_intent: Optional[str] = None
     work_style: Optional[str] = None
@@ -100,11 +108,25 @@ class ProfileUpdateRequest(BaseModel):
     industries: Optional[List[str]] = None
     photos: Optional[List[Dict[str, Any]]] = None
     prompt_answers: Optional[List[Dict[str, str]]] = None
+    icebreakers: Optional[List[Dict[str, str]]] = None
+    voice_tag: Optional[Dict[str, Any]] = None
     preferences: Optional[Dict[str, Any]] = None
 
 
 class LikeRequest(BaseModel):
     liked_user_id: str
+
+
+class CallSheetRequest(BaseModel):
+    user_id: str
+
+
+class CallToSetRequest(BaseModel):
+    match_id: str
+    scheduled_for: str  # ISO datetime
+    venue_name: str
+    venue_address: str
+    notes: Optional[str] = None
 
 
 class LikeResponse(BaseModel):
@@ -230,18 +252,17 @@ async def seed_database():
     if prompts_count == 0:
         await db.prompts.insert_many([{**p, "order": i} for i, p in enumerate(SEED_PROMPTS)])
 
-    # Seed demo users if empty OR if any still have old (non-allowed) cities
+    # Seed demo users if empty OR if any are missing state field (legacy migration)
     demo_count = await db.users.count_documents({"is_demo": True})
     needs_reseed = demo_count > 0 and await db.profiles.count_documents(
-        {"is_demo": True, "location": {"$nin": ALLOWED_CITIES}}
+        {"is_demo": True, "$or": [{"state": {"$exists": False}}, {"state": {"$nin": ALLOWED_STATE_CODES}}]}
     ) > 0
     if needs_reseed:
-        logger.info("Demo users have legacy cities — wiping and re-seeding with allowed cities only.")
+        logger.info("Demo users need state migration — wiping and re-seeding.")
         demo_users = await db.users.find({"is_demo": True}, {"_id": 0, "user_id": 1}).to_list(10000)
         demo_ids = [u["user_id"] for u in demo_users]
         await db.users.delete_many({"is_demo": True})
         await db.profiles.delete_many({"is_demo": True})
-        # Clean up any likes/matches/messages referencing demo users
         await db.likes.delete_many({"$or": [{"liker_id": {"$in": demo_ids}}, {"liked_id": {"$in": demo_ids}}]})
         await db.matches.delete_many({"$or": [{"user1_id": {"$in": demo_ids}}, {"user2_id": {"$in": demo_ids}}]})
         demo_count = 0
@@ -250,7 +271,35 @@ async def seed_database():
         await seed_demo_users()
 
 
-ALLOWED_CITIES = ["Pittsburgh, PA", "Austin, TX", "Atlanta, GA"]
+ALLOWED_STATES = [
+    {"code": "PA", "name": "Pennsylvania"},
+    {"code": "TX", "name": "Texas"},
+    {"code": "GA", "name": "Georgia"},
+    {"code": "CA", "name": "California"},
+    {"code": "NY", "name": "New York"},
+    {"code": "IL", "name": "Illinois"},
+]
+ALLOWED_STATE_CODES = [s["code"] for s in ALLOWED_STATES]
+
+GENRES = [
+    "Drama", "Comedy", "Thriller", "Horror", "Documentary",
+    "Sci-Fi", "Action", "Romance", "Indie", "Experimental", "Animation"
+]
+
+ICEBREAKER_POOL = [
+    {"id": "ice_1", "question": "Ask me about the weirdest shoot day I've had"},
+    {"id": "ice_2", "question": "Ask me about the film that made me want to do this"},
+    {"id": "ice_3", "question": "Ask me what's on my current watchlist"},
+    {"id": "ice_4", "question": "Ask me about my dream collaborator"},
+    {"id": "ice_5", "question": "Ask me about the last thing that made me cry on screen"},
+    {"id": "ice_6", "question": "Ask me what I do between gigs"},
+    {"id": "ice_7", "question": "Ask me about a project I wish I'd made"},
+    {"id": "ice_8", "question": "Ask me about my favorite craft service snack"},
+    {"id": "ice_9", "question": "Ask me what I'd shoot if money weren't an issue"},
+    {"id": "ice_10", "question": "Ask me about the best rejection I've had"},
+    {"id": "ice_11", "question": "Ask me the song I can't stop playing in the edit"},
+    {"id": "ice_12", "question": "Ask me about a city that changed me"},
+]
 
 
 DEMO_PROFILES = [
@@ -259,7 +308,7 @@ DEMO_PROFILES = [
         "age": 28,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Austin, TX",
+        "city": "Austin", "state": "TX", "location": "Austin, TX",
         "bio": "DP with a love for shadows. Currently shooting an indie thriller in the hill country.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
@@ -278,7 +327,7 @@ DEMO_PROFILES = [
         "age": 31,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Pittsburgh, PA",
+        "city": "Pittsburgh", "state": "PA", "location": "Pittsburgh, PA",
         "bio": "Sound designer for indie films. I hear the world in layers.",
         "relationship_intent": "Short-term",
         "work_style": "Agency",
@@ -296,7 +345,7 @@ DEMO_PROFILES = [
         "age": 26,
         "gender": "Female",
         "orientation": "Bi",
-        "location": "Atlanta, GA",
+        "city": "Atlanta", "state": "GA", "location": "Atlanta, GA",
         "bio": "Music video director. Color stories, big feelings.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
@@ -314,7 +363,7 @@ DEMO_PROFILES = [
         "age": 34,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Atlanta, GA",
+        "city": "Brooklyn", "state": "NY", "location": "Brooklyn, NY",
         "bio": "Producer chasing stories that matter. Currently prepping a documentary in the South.",
         "relationship_intent": "Long-term",
         "work_style": "On-set heavy",
@@ -332,7 +381,7 @@ DEMO_PROFILES = [
         "age": 29,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Austin, TX",
+        "city": "Los Angeles", "state": "CA", "location": "Los Angeles, CA",
         "bio": "Stills and motion photographer for fashion. Obsessed with analog film.",
         "relationship_intent": "Casual",
         "work_style": "Freelance",
@@ -350,7 +399,7 @@ DEMO_PROFILES = [
         "age": 33,
         "gender": "Male",
         "orientation": "Gay",
-        "location": "Austin, TX",
+        "city": "Austin", "state": "TX", "location": "Austin, TX",
         "bio": "Actor / writer. I wrote my last short on a napkin at a gas station.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
@@ -368,7 +417,7 @@ DEMO_PROFILES = [
         "age": 27,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Pittsburgh, PA",
+        "city": "Chicago", "state": "IL", "location": "Chicago, IL",
         "bio": "Editor for documentary. I find the story in the silence.",
         "relationship_intent": "Long-term",
         "work_style": "Remote",
@@ -386,7 +435,7 @@ DEMO_PROFILES = [
         "age": 30,
         "gender": "Male",
         "orientation": "Bi",
-        "location": "Atlanta, GA",
+        "city": "Atlanta", "state": "GA", "location": "Atlanta, GA",
         "bio": "Art director for brands you've heard of. I collect typefaces.",
         "relationship_intent": "Long-term",
         "work_style": "Agency",
@@ -404,7 +453,7 @@ DEMO_PROFILES = [
         "age": 25,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Pittsburgh, PA",
+        "city": "Philadelphia", "state": "PA", "location": "Philadelphia, PA",
         "bio": "Actor and voice artist. Bilingual storytelling.",
         "relationship_intent": "Casual",
         "work_style": "Freelance",
@@ -422,7 +471,7 @@ DEMO_PROFILES = [
         "age": 36,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Austin, TX",
+        "city": "Austin", "state": "TX", "location": "Austin, TX",
         "bio": "Cinematographer. I've shot in 14 countries and still get nervous on set.",
         "relationship_intent": "Long-term",
         "work_style": "On-set heavy",
@@ -440,7 +489,7 @@ DEMO_PROFILES = [
         "age": 28,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Atlanta, GA",
+        "city": "New York", "state": "NY", "location": "New York, NY",
         "bio": "Producer / writer. Love a good cold open.",
         "relationship_intent": "Long-term",
         "work_style": "Agency",
@@ -458,7 +507,7 @@ DEMO_PROFILES = [
         "age": 32,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Pittsburgh, PA",
+        "city": "Pittsburgh", "state": "PA", "location": "Pittsburgh, PA",
         "bio": "Director of photography. I chase light for a living.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
@@ -493,13 +542,15 @@ DEMO_PHOTO_URLS = {
 
 async def seed_demo_users():
     """Create demo users so Discovery feed has content."""
+    import random
+    genres_pool = GENRES
     for profile in DEMO_PROFILES:
         user_id = f"demo_{uuid.uuid4().hex[:12]}"
         now = datetime.now(timezone.utc)
 
         await db.users.insert_one({
             "user_id": user_id,
-            "email": f"{profile['name'].lower().replace(' ', '.')}@setmatch.demo",
+            "email": f"{profile['name'].lower().replace(' ', '.')}@reelconnection.demo",
             "name": profile["name"],
             "auth_provider": "demo",
             "is_demo": True,
@@ -509,13 +560,18 @@ async def seed_demo_users():
 
         photo_url = DEMO_PHOTO_URLS.get(profile["photo_seed"], "")
         photos = [{"id": f"photo_{uuid.uuid4().hex[:8]}", "url": photo_url, "order": 0}] if photo_url else []
+        # Pick 2 icebreakers randomly
+        icebreakers = random.sample(ICEBREAKER_POOL, 2)
 
         await db.profiles.insert_one({
             "user_id": user_id,
             "name": profile["name"],
+            "genre": random.choice(genres_pool),
             "age": profile["age"],
             "gender": profile["gender"],
             "orientation": profile["orientation"],
+            "city": profile.get("city"),
+            "state": profile.get("state"),
             "location": profile["location"],
             "bio": profile["bio"],
             "relationship_intent": profile["relationship_intent"],
@@ -527,6 +583,8 @@ async def seed_demo_users():
             "industries": profile["industries"],
             "photos": photos,
             "prompt_answers": profile["prompt_answers"],
+            "icebreakers": icebreakers,
+            "voice_tag": None,
             "preferences": {},
             "onboarding_complete": True,
             "is_demo": True,
@@ -559,15 +617,18 @@ async def register(payload: RegisterRequest):
     }
     await db.users.insert_one(user_doc)
 
-    # Create bare profile
+    # Create bare profile with genre from register payload
     await db.profiles.insert_one({
         "user_id": user_id,
         "name": payload.name,
+        "genre": payload.genre,
         "onboarding_complete": False,
         "photos": [],
         "roles": [],
         "industries": [],
         "prompt_answers": [],
+        "icebreakers": [],
+        "voice_tag": None,
         "preferences": {},
         "created_at": now,
         "updated_at": now
@@ -721,7 +782,7 @@ async def update_my_profile(payload: ProfileUpdateRequest, current: User = Depen
     merged = {**profile, **update_data} if profile else update_data
 
     required_ok = (
-        merged.get("name") and merged.get("age") and merged.get("location")
+        merged.get("name") and merged.get("age") and merged.get("city") and merged.get("state")
         and len(merged.get("photos", []) or []) >= 3
         and len(merged.get("roles", []) or []) >= 1
     )
@@ -811,6 +872,22 @@ async def discover(
 async def create_like(payload: LikeRequest, current: User = Depends(get_current_user)):
     if payload.liked_user_id == current.user_id:
         raise HTTPException(status_code=400, detail="Cannot like yourself")
+
+    # Enforce Call Back list cap of 10
+    CALLBACK_MAX = 10
+    active_callbacks = await db.likes.count_documents({
+        "liker_id": current.user_id,
+        "is_pass": {"$ne": True},
+        "promoted_to_callsheet": {"$ne": True}
+    })
+    already = await db.likes.find_one({
+        "liker_id": current.user_id, "liked_id": payload.liked_user_id
+    }, {"_id": 0})
+    if not already and active_callbacks >= CALLBACK_MAX:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Your Call Back list is full ({CALLBACK_MAX}). Move someone to your Call Sheet or Cut them to make room."
+        )
 
     now = datetime.now(timezone.utc)
 
@@ -970,6 +1047,274 @@ async def block_user(payload: BlockRequest, current: User = Depends(get_current_
 
 
 # =========================
+# CALL BACK LIST & CALL SHEET (Audition)
+# =========================
+
+CALLSHEET_BASE_SLOTS = 3
+CALLSHEET_MAX_PURCHASABLE = 3
+
+
+@api_router.get("/callbacks")
+async def get_callbacks(current: User = Depends(get_current_user)):
+    """People the current user has swiped 'Call Back' on and hasn't yet promoted to Call Sheet."""
+    callbacks = await db.likes.find({
+        "liker_id": current.user_id,
+        "is_pass": {"$ne": True},
+        "promoted_to_callsheet": {"$ne": True}
+    }, {"_id": 0}).sort("created_at", -1).to_list(100)
+
+    result = []
+    for cb in callbacks:
+        prof = await db.profiles.find_one({"user_id": cb["liked_id"]}, {"_id": 0})
+        if not prof:
+            continue
+        # Check if they also called us back (mutual)
+        mutual = await db.likes.find_one({
+            "liker_id": cb["liked_id"], "liked_id": current.user_id,
+            "is_pass": {"$ne": True}
+        }, {"_id": 0})
+        result.append({
+            "user_id": prof["user_id"],
+            "name": prof.get("name"),
+            "genre": prof.get("genre"),
+            "age": prof.get("age"),
+            "location": prof.get("location"),
+            "roles": prof.get("roles", []),
+            "photos": prof.get("photos", []),
+            "added_at": cb.get("created_at"),
+            "mutual": bool(mutual),
+        })
+    return result
+
+
+@api_router.get("/callsheet")
+async def get_callsheet(current: User = Depends(get_current_user)):
+    """The user's Audition — their top picks (3 slots base + purchasable)."""
+    doc = await db.call_sheets.find_one({"user_id": current.user_id}, {"_id": 0})
+    base = CALLSHEET_BASE_SLOTS
+    extra = doc.get("extra_slots", 0) if doc else 0
+    slot_total = base + extra
+
+    picks = doc.get("picks", []) if doc else []
+    enriched = []
+    for p in picks:
+        prof = await db.profiles.find_one({"user_id": p["user_id"]}, {"_id": 0})
+        if not prof:
+            continue
+        mutual_on_sheet = await db.call_sheets.find_one({
+            "user_id": p["user_id"],
+            "picks.user_id": current.user_id
+        }, {"_id": 0})
+        enriched.append({
+            "user_id": prof["user_id"],
+            "name": prof.get("name"),
+            "genre": prof.get("genre"),
+            "age": prof.get("age"),
+            "location": prof.get("location"),
+            "roles": prof.get("roles", []),
+            "photos": prof.get("photos", []),
+            "added_at": p.get("added_at"),
+            "mutual_audition": bool(mutual_on_sheet),
+        })
+
+    return {
+        "picks": enriched,
+        "slots_used": len(enriched),
+        "slots_total": slot_total,
+        "base_slots": base,
+        "extra_slots": extra,
+        "can_buy_more": extra < CALLSHEET_MAX_PURCHASABLE,
+    }
+
+
+@api_router.post("/callsheet")
+async def add_to_callsheet(payload: CallSheetRequest, current: User = Depends(get_current_user)):
+    """Promote someone from Call Back list to Audition (Call Sheet). Frees a Call Back slot."""
+    if payload.user_id == current.user_id:
+        raise HTTPException(status_code=400, detail="Cannot add yourself")
+
+    doc = await db.call_sheets.find_one({"user_id": current.user_id}, {"_id": 0})
+    slot_total = CALLSHEET_BASE_SLOTS + (doc.get("extra_slots", 0) if doc else 0)
+    picks = doc.get("picks", []) if doc else []
+
+    if any(p["user_id"] == payload.user_id for p in picks):
+        raise HTTPException(status_code=400, detail="Already on your Call Sheet")
+
+    if len(picks) >= slot_total:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Call Sheet is full ({slot_total}). Remove someone or purchase more slots."
+        )
+
+    # Must have them on Call Back list first
+    cb = await db.likes.find_one({
+        "liker_id": current.user_id,
+        "liked_id": payload.user_id,
+        "is_pass": {"$ne": True}
+    }, {"_id": 0})
+    if not cb:
+        # Auto-create a Call Back entry so direct promotion works too
+        await db.likes.update_one(
+            {"liker_id": current.user_id, "liked_id": payload.user_id},
+            {"$set": {
+                "liker_id": current.user_id,
+                "liked_id": payload.user_id,
+                "created_at": datetime.now(timezone.utc),
+                "promoted_to_callsheet": True
+            }},
+            upsert=True
+        )
+    else:
+        # Mark as promoted so it frees a Call Back slot
+        await db.likes.update_one(
+            {"liker_id": current.user_id, "liked_id": payload.user_id},
+            {"$set": {"promoted_to_callsheet": True}}
+        )
+
+    picks.append({"user_id": payload.user_id, "added_at": datetime.now(timezone.utc)})
+    await db.call_sheets.update_one(
+        {"user_id": current.user_id},
+        {"$set": {"user_id": current.user_id, "picks": picks}},
+        upsert=True
+    )
+    return {"ok": True, "slots_used": len(picks), "slots_total": slot_total}
+
+
+@api_router.delete("/callsheet/{user_id}")
+async def remove_from_callsheet(user_id: str, current: User = Depends(get_current_user)):
+    doc = await db.call_sheets.find_one({"user_id": current.user_id}, {"_id": 0})
+    if not doc:
+        return {"ok": True}
+    picks = [p for p in doc.get("picks", []) if p["user_id"] != user_id]
+    await db.call_sheets.update_one(
+        {"user_id": current.user_id},
+        {"$set": {"picks": picks}}
+    )
+    return {"ok": True}
+
+
+@api_router.post("/callsheet/buy-slot")
+async def buy_callsheet_slot(current: User = Depends(get_current_user)):
+    doc = await db.call_sheets.find_one({"user_id": current.user_id}, {"_id": 0})
+    extra = doc.get("extra_slots", 0) if doc else 0
+    if extra >= CALLSHEET_MAX_PURCHASABLE:
+        raise HTTPException(status_code=400, detail=f"Maximum {CALLSHEET_MAX_PURCHASABLE} extra slots reached.")
+    await db.call_sheets.update_one(
+        {"user_id": current.user_id},
+        {"$set": {"user_id": current.user_id}, "$inc": {"extra_slots": 1}},
+        upsert=True
+    )
+    return {"ok": True, "extra_slots": extra + 1, "note": "MOCKED: slot added without real payment (tier/payment system not yet built)."}
+
+
+# =========================
+# REHEARSAL (chat session counter)
+# =========================
+
+@api_router.get("/rehearsal/{match_id}")
+async def rehearsal_status(match_id: str, current: User = Depends(get_current_user)):
+    """Get chat session progress. 1 session = 1 calendar day with at least one message. 6 sessions → video unlocked."""
+    match = await db.matches.find_one({"match_id": match_id}, {"_id": 0})
+    if not match or current.user_id not in [match["user1_id"], match["user2_id"]]:
+        raise HTTPException(status_code=403, detail="Not a party to this match")
+
+    msgs = await db.messages.find({"match_id": match_id}, {"_id": 0, "created_at": 1}).to_list(10000)
+    distinct_days = set()
+    for m in msgs:
+        ts = m["created_at"]
+        if isinstance(ts, str):
+            ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        distinct_days.add(ts.strftime("%Y-%m-%d"))
+    session_count = len(distinct_days)
+    return {
+        "match_id": match_id,
+        "sessions_completed": session_count,
+        "sessions_required": 6,
+        "video_unlocked": session_count >= 6,
+        "rule": "1 chat session = 1 calendar day with activity."
+    }
+
+
+# =========================
+# CALL TO SET (in-person date planning)
+# =========================
+
+# Simple state-capital midpoint table (approximate). Coordinates (lat, lon)
+STATE_CAPITAL_COORDS = {
+    "PA": (40.264, -76.884), "TX": (30.274, -97.740), "GA": (33.749, -84.388),
+    "CA": (38.576, -121.493), "NY": (42.659, -73.781), "IL": (39.798, -89.654),
+}
+
+
+def approximate_midpoint(state_a: str, state_b: str) -> Optional[str]:
+    a = STATE_CAPITAL_COORDS.get(state_a)
+    b = STATE_CAPITAL_COORDS.get(state_b)
+    if not a or not b:
+        return None
+    lat = (a[0] + b[0]) / 2
+    lon = (a[1] + b[1]) / 2
+    return f"{lat:.3f},{lon:.3f}"
+
+
+@api_router.get("/call-to-set/{match_id}/suggest-venue")
+async def suggest_venue(match_id: str, current: User = Depends(get_current_user)):
+    """Suggest a neutral midpoint between two users without revealing their addresses."""
+    match = await db.matches.find_one({"match_id": match_id}, {"_id": 0})
+    if not match or current.user_id not in [match["user1_id"], match["user2_id"]]:
+        raise HTTPException(status_code=403, detail="Not a party to this match")
+
+    p1 = await db.profiles.find_one({"user_id": match["user1_id"]}, {"_id": 0, "state": 1, "city": 1})
+    p2 = await db.profiles.find_one({"user_id": match["user2_id"]}, {"_id": 0, "state": 1, "city": 1})
+    if not p1 or not p2:
+        raise HTTPException(status_code=404, detail="Profiles not found")
+
+    mid = approximate_midpoint(p1.get("state"), p2.get("state"))
+    same_city = p1.get("city") == p2.get("city") and p1.get("state") == p2.get("state")
+
+    # We never reveal exact addresses — only high-level guidance
+    if same_city:
+        msg = f"You're both in {p1.get('city')}, {p1.get('state')} — pick a neutral venue you both love."
+    else:
+        msg = f"Halfway between {p1.get('state')} and {p2.get('state')}. A Reel Connection sponsor venue will appear here once we launch partnerships."
+    return {
+        "match_id": match_id,
+        "same_city": same_city,
+        "midpoint_hint": mid,
+        "message": msg,
+        "sponsor_venue": None,  # MOCKED: will be populated once sponsorship system is live
+        "privacy_note": "We never reveal either person's exact address."
+    }
+
+
+@api_router.post("/call-to-set")
+async def plan_call_to_set(payload: CallToSetRequest, current: User = Depends(get_current_user)):
+    match = await db.matches.find_one({"match_id": payload.match_id}, {"_id": 0})
+    if not match or current.user_id not in [match["user1_id"], match["user2_id"]]:
+        raise HTTPException(status_code=403, detail="Not a party to this match")
+    plan_id = f"cts_{uuid.uuid4().hex[:12]}"
+    await db.call_to_sets.insert_one({
+        "id": plan_id,
+        "match_id": payload.match_id,
+        "planned_by": current.user_id,
+        "scheduled_for": payload.scheduled_for,
+        "venue_name": payload.venue_name,
+        "venue_address": payload.venue_address,
+        "notes": payload.notes,
+        "created_at": datetime.now(timezone.utc)
+    })
+    return {"id": plan_id, "ok": True}
+
+
+@api_router.get("/call-to-set/{match_id}")
+async def list_call_to_sets(match_id: str, current: User = Depends(get_current_user)):
+    match = await db.matches.find_one({"match_id": match_id}, {"_id": 0})
+    if not match or current.user_id not in [match["user1_id"], match["user2_id"]]:
+        raise HTTPException(status_code=403, detail="Not a party to this match")
+    plans = await db.call_to_sets.find({"match_id": match_id}, {"_id": 0}).sort("scheduled_for", -1).to_list(100)
+    return plans
+
+
+# =========================
 # HEALTH & META
 # =========================
 
@@ -980,7 +1325,29 @@ async def root():
 
 @api_router.get("/cities")
 async def get_cities():
-    return [{"id": c.lower().replace(", ", "-").replace(" ", "-"), "name": c} for c in ALLOWED_CITIES]
+    # Legacy — returns allowed states as location options
+    return [{"id": s["code"], "name": s["name"], "code": s["code"]} for s in ALLOWED_STATES]
+
+
+@api_router.get("/states")
+async def get_states():
+    return ALLOWED_STATES
+
+
+@api_router.get("/genres")
+async def get_genres():
+    return [{"id": g.lower().replace(" ", "-"), "name": g} for g in GENRES]
+
+
+@api_router.get("/icebreakers")
+async def get_icebreakers():
+    return ICEBREAKER_POOL
+
+
+@api_router.get("/icebreakers/random")
+async def get_random_icebreakers(count: int = Query(3, le=6)):
+    import random
+    return random.sample(ICEBREAKER_POOL, min(count, len(ICEBREAKER_POOL)))
 
 
 # Include the router in the main app

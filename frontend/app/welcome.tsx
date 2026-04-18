@@ -24,13 +24,14 @@ export default function Welcome() {
 
       <SafeAreaView style={styles.content} edges={["top", "bottom"]}>
         <View style={styles.top}>
-          <Text style={styles.label}>SET · MATCH</Text>
+          <Text style={styles.label}>REEL · CONNECTION</Text>
         </View>
 
         <View style={styles.middle}>
           <Text style={styles.title}>Where creatives find{"\n"}their people.</Text>
           <Text style={styles.subtitle}>
             A dating space designed for filmmakers, editors, photographers, and the crews behind the lens.
+            {"\n\n"}Now live in Pittsburgh, Austin, and Atlanta.
           </Text>
         </View>
 

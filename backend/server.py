@@ -23,7 +23,7 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 # Create the main app
-app = FastAPI(title="SetMatch API")
+app = FastAPI(title="Reel Connection API")
 api_router = APIRouter(prefix="/api")
 
 
@@ -230,10 +230,27 @@ async def seed_database():
     if prompts_count == 0:
         await db.prompts.insert_many([{**p, "order": i} for i, p in enumerate(SEED_PROMPTS)])
 
-    # Seed demo users if empty
+    # Seed demo users if empty OR if any still have old (non-allowed) cities
     demo_count = await db.users.count_documents({"is_demo": True})
+    needs_reseed = demo_count > 0 and await db.profiles.count_documents(
+        {"is_demo": True, "location": {"$nin": ALLOWED_CITIES}}
+    ) > 0
+    if needs_reseed:
+        logger.info("Demo users have legacy cities — wiping and re-seeding with allowed cities only.")
+        demo_users = await db.users.find({"is_demo": True}, {"_id": 0, "user_id": 1}).to_list(10000)
+        demo_ids = [u["user_id"] for u in demo_users]
+        await db.users.delete_many({"is_demo": True})
+        await db.profiles.delete_many({"is_demo": True})
+        # Clean up any likes/matches/messages referencing demo users
+        await db.likes.delete_many({"$or": [{"liker_id": {"$in": demo_ids}}, {"liked_id": {"$in": demo_ids}}]})
+        await db.matches.delete_many({"$or": [{"user1_id": {"$in": demo_ids}}, {"user2_id": {"$in": demo_ids}}]})
+        demo_count = 0
+
     if demo_count == 0:
         await seed_demo_users()
+
+
+ALLOWED_CITIES = ["Pittsburgh, PA", "Austin, TX", "Atlanta, GA"]
 
 
 DEMO_PROFILES = [
@@ -242,8 +259,8 @@ DEMO_PROFILES = [
         "age": 28,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Los Angeles",
-        "bio": "DP with a love for shadows. Currently shooting an indie thriller in the desert.",
+        "location": "Austin, TX",
+        "bio": "DP with a love for shadows. Currently shooting an indie thriller in the hill country.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
         "travel_frequency": "High",
@@ -261,7 +278,7 @@ DEMO_PROFILES = [
         "age": 31,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Brooklyn",
+        "location": "Pittsburgh, PA",
         "bio": "Sound designer for indie films. I hear the world in layers.",
         "relationship_intent": "Short-term",
         "work_style": "Agency",
@@ -279,7 +296,7 @@ DEMO_PROFILES = [
         "age": 26,
         "gender": "Female",
         "orientation": "Bi",
-        "location": "Atlanta",
+        "location": "Atlanta, GA",
         "bio": "Music video director. Color stories, big feelings.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
@@ -297,8 +314,8 @@ DEMO_PROFILES = [
         "age": 34,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Los Angeles",
-        "bio": "Producer chasing stories that matter. Currently prepping a documentary in Morocco.",
+        "location": "Atlanta, GA",
+        "bio": "Producer chasing stories that matter. Currently prepping a documentary in the South.",
         "relationship_intent": "Long-term",
         "work_style": "On-set heavy",
         "travel_frequency": "High",
@@ -315,7 +332,7 @@ DEMO_PROFILES = [
         "age": 29,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "New York",
+        "location": "Austin, TX",
         "bio": "Stills and motion photographer for fashion. Obsessed with analog film.",
         "relationship_intent": "Casual",
         "work_style": "Freelance",
@@ -333,7 +350,7 @@ DEMO_PROFILES = [
         "age": 33,
         "gender": "Male",
         "orientation": "Gay",
-        "location": "Austin",
+        "location": "Austin, TX",
         "bio": "Actor / writer. I wrote my last short on a napkin at a gas station.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
@@ -351,7 +368,7 @@ DEMO_PROFILES = [
         "age": 27,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Los Angeles",
+        "location": "Pittsburgh, PA",
         "bio": "Editor for documentary. I find the story in the silence.",
         "relationship_intent": "Long-term",
         "work_style": "Remote",
@@ -369,7 +386,7 @@ DEMO_PROFILES = [
         "age": 30,
         "gender": "Male",
         "orientation": "Bi",
-        "location": "Brooklyn",
+        "location": "Atlanta, GA",
         "bio": "Art director for brands you've heard of. I collect typefaces.",
         "relationship_intent": "Long-term",
         "work_style": "Agency",
@@ -378,7 +395,7 @@ DEMO_PROFILES = [
         "industries": ["Commercial", "Social Content"],
         "currently_working_on": "Rebrand for a skincare startup",
         "prompt_answers": [
-            {"prompt_id": "prompt_2", "question": "Perfect date after a shoot...", "answer": "Walk the Brooklyn Bridge and argue about kerning."},
+            {"prompt_id": "prompt_2", "question": "Perfect date after a shoot...", "answer": "Walk the Beltline and argue about kerning."},
         ],
         "photo_seed": "man-designer"
     },
@@ -387,14 +404,14 @@ DEMO_PROFILES = [
         "age": 25,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "Seoul",
+        "location": "Pittsburgh, PA",
         "bio": "Actor and voice artist. Bilingual storytelling.",
         "relationship_intent": "Casual",
         "work_style": "Freelance",
         "travel_frequency": "High",
         "roles": ["Actor"],
         "industries": ["Film", "TV/Streaming", "Podcasting"],
-        "currently_working_on": "An anime dub and a K-drama pilot",
+        "currently_working_on": "An anime dub and a pilot",
         "prompt_answers": [
             {"prompt_id": "prompt_1", "question": "My creative life looks like...", "answer": "Airports, scripts, and overpriced matcha."},
         ],
@@ -405,14 +422,14 @@ DEMO_PROFILES = [
         "age": 36,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Los Angeles",
+        "location": "Austin, TX",
         "bio": "Cinematographer. I've shot in 14 countries and still get nervous on set.",
         "relationship_intent": "Long-term",
         "work_style": "On-set heavy",
         "travel_frequency": "High",
         "roles": ["Videographer", "Filmmaker"],
         "industries": ["Film", "Commercial"],
-        "currently_working_on": "A spec commercial in Patagonia",
+        "currently_working_on": "A spec commercial in Big Bend",
         "prompt_answers": [
             {"prompt_id": "prompt_5", "question": "The project I'm most proud of...", "answer": "A music video shot entirely on expired 16mm."},
         ],
@@ -423,7 +440,7 @@ DEMO_PROFILES = [
         "age": 28,
         "gender": "Female",
         "orientation": "Straight",
-        "location": "London",
+        "location": "Atlanta, GA",
         "bio": "Producer / writer. Love a good cold open.",
         "relationship_intent": "Long-term",
         "work_style": "Agency",
@@ -441,7 +458,7 @@ DEMO_PROFILES = [
         "age": 32,
         "gender": "Male",
         "orientation": "Straight",
-        "location": "Mumbai",
+        "location": "Pittsburgh, PA",
         "bio": "Director of photography. I chase light for a living.",
         "relationship_intent": "Long-term",
         "work_style": "Freelance",
@@ -681,6 +698,22 @@ async def get_my_profile(current: User = Depends(get_current_user)):
 @api_router.put("/profile/me")
 async def update_my_profile(payload: ProfileUpdateRequest, current: User = Depends(get_current_user)):
     update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
+
+    # Enforce allowed cities
+    if "location" in update_data and update_data["location"] not in ALLOWED_CITIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Reel Connection is currently only available in: {', '.join(ALLOWED_CITIES)}."
+        )
+
+    # Auto-compute age preferences = entered_age ± 5 (min floor 18)
+    if "age" in update_data and update_data["age"]:
+        entered_age = update_data["age"]
+        prefs = update_data.get("preferences") or {}
+        prefs["min_age"] = max(18, entered_age - 5)
+        prefs["max_age"] = entered_age + 5
+        update_data["preferences"] = prefs
+
     update_data["updated_at"] = datetime.now(timezone.utc)
 
     # Mark onboarding complete if key fields are filled
@@ -937,12 +970,17 @@ async def block_user(payload: BlockRequest, current: User = Depends(get_current_
 
 
 # =========================
-# HEALTH
+# HEALTH & META
 # =========================
 
 @api_router.get("/")
 async def root():
-    return {"service": "SetMatch API", "status": "ok"}
+    return {"service": "Reel Connection API", "status": "ok"}
+
+
+@api_router.get("/cities")
+async def get_cities():
+    return [{"id": c.lower().replace(", ", "-").replace(" ", "-"), "name": c} for c in ALLOWED_CITIES]
 
 
 # Include the router in the main app
@@ -966,7 +1004,7 @@ logger = logging.getLogger(__name__)
 @app.on_event("startup")
 async def on_startup():
     await seed_database()
-    logger.info("SetMatch API started and seeded.")
+    logger.info("Reel Connection API started and seeded.")
 
 
 @app.on_event("shutdown")

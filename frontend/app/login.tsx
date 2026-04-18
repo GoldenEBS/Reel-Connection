@@ -72,7 +72,7 @@ export default function Login() {
           </TouchableOpacity>
 
           <Text style={styles.label}>WELCOME BACK</Text>
-          <Text style={styles.title}>Sign in{"\n"}to SetMatch</Text>
+          <Text style={styles.title}>Sign in{"\n"}to Reel Connection</Text>
 
           <View style={{ height: spacing.xl }} />
 

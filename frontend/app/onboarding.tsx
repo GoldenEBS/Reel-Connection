@@ -27,6 +27,7 @@ const TRAVEL_FREQ = ["Low", "Medium", "High"];
 const RELATIONSHIP_INTENTS = ["Long-term", "Short-term", "Casual", "Figuring it out"];
 const GENDERS = ["Female", "Male", "Non-binary", "Prefer to self-describe"];
 const ORIENTATIONS = ["Straight", "Gay", "Bi", "Queer", "Prefer not to say"];
+const ALLOWED_CITIES = ["Pittsburgh, PA", "Austin, TX", "Atlanta, GA"];
 
 const MIN_PHOTOS = 3;
 const MAX_PHOTOS = 6;
@@ -54,8 +55,6 @@ export default function Onboarding() {
   const [portfolioUrl, setPortfolioUrl] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [promptAnswers, setPromptAnswers] = useState<Record<string, string>>({});
-  const [minAge, setMinAge] = useState("22");
-  const [maxAge, setMaxAge] = useState("45");
 
   const [rolesList, setRolesList] = useState<{ id: string; name: string }[]>([]);
   const [industriesList, setIndustriesList] = useState<{ id: string; name: string }[]>([]);
@@ -94,8 +93,6 @@ export default function Onboarding() {
           prof.prompt_answers.forEach((pa: any) => (map[pa.prompt_id] = pa.answer));
           setPromptAnswers(map);
         }
-        if (prof.preferences?.min_age) setMinAge(String(prof.preferences.min_age));
-        if (prof.preferences?.max_age) setMaxAge(String(prof.preferences.max_age));
       } catch (e) {
         console.error("Failed to load onboarding data", e);
       }
@@ -148,12 +145,12 @@ export default function Onboarding() {
         return photos.length >= MIN_PHOTOS;
       case 5: // bio & prompts
         return bio.trim().length > 0;
-      case 6: // prefs
-        return minAge && maxAge && Number(minAge) <= Number(maxAge);
+      case 6: // prefs (auto-computed from age)
+        return !!age && Number(age) >= 18;
       default:
         return true;
     }
-  }, [step, name, age, location, roles, industries, workStyle, travel, intent, photos, bio, minAge, maxAge]);
+  }, [step, name, age, location, roles, industries, workStyle, travel, intent, photos, bio]);
 
   const totalSteps = 7;
   const progress = ((step + 1) / totalSteps) * 100;
@@ -169,9 +166,13 @@ export default function Onboarding() {
           answer: promptAnswers[p.id].trim(),
         }));
 
+      const ageNum = Number(age);
+      const computedMin = Math.max(18, ageNum - 5);
+      const computedMax = ageNum + 5;
+
       await api.put("/profile/me", {
         name: name.trim(),
-        age: Number(age),
+        age: ageNum,
         gender: gender || null,
         orientation: orientation || null,
         location: location.trim(),
@@ -186,8 +187,8 @@ export default function Onboarding() {
         photos,
         prompt_answers,
         preferences: {
-          min_age: Number(minAge),
-          max_age: Number(maxAge),
+          min_age: computedMin,
+          max_age: computedMax,
         },
       });
       await refresh();
@@ -233,7 +234,7 @@ export default function Onboarding() {
           showsVerticalScrollIndicator={false}
         >
           {step === 0 && (
-            <StepWrapper eyebrow="STEP 1 · BASICS" title={"Tell us who{'\\n'}you are."}>
+            <StepWrapper eyebrow="STEP 1 · BASICS" title={"Tell us who\nyou are."}>
               <Input testID="ob-name-input" label="Name" value={name} onChangeText={setName} placeholder="First name" />
               <Input
                 testID="ob-age-input"
@@ -244,13 +245,16 @@ export default function Onboarding() {
                 keyboardType="number-pad"
                 maxLength={3}
               />
-              <Input
-                testID="ob-location-input"
+              <OptionGroup
                 label="City"
+                options={ALLOWED_CITIES}
                 value={location}
-                onChangeText={setLocation}
-                placeholder="Los Angeles"
+                onSelect={setLocation}
+                testIdPrefix="ob-city"
               />
+              <Text style={{ ...typography.caption, color: colors.textMuted, marginTop: -spacing.sm }}>
+                Reel Connection is currently live in three cities.
+              </Text>
               <OptionGroup label="Gender" options={GENDERS} value={gender} onSelect={setGender} testIdPrefix="ob-gender" />
               <OptionGroup label="Orientation (optional)" options={ORIENTATIONS} value={orientation} onSelect={setOrientation} testIdPrefix="ob-orientation" />
             </StepWrapper>
@@ -376,28 +380,24 @@ export default function Onboarding() {
 
           {step === 6 && (
             <StepWrapper eyebrow="STEP 7 · WHO YOU'LL SEE" title={"Set your\npreferences."}>
-              <View style={{ flexDirection: "row", gap: spacing.md }}>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    testID="ob-min-age-input"
-                    label="Min Age"
-                    value={minAge}
-                    onChangeText={setMinAge}
-                    keyboardType="number-pad"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    testID="ob-max-age-input"
-                    label="Max Age"
-                    value={maxAge}
-                    onChangeText={setMaxAge}
-                    keyboardType="number-pad"
-                  />
-                </View>
-              </View>
+              {(() => {
+                const ageNum = Number(age);
+                const minPref = Number.isFinite(ageNum) && ageNum >= 18 ? Math.max(18, ageNum - 5) : null;
+                const maxPref = Number.isFinite(ageNum) && ageNum >= 18 ? ageNum + 5 : null;
+                return (
+                  <View style={styles.prefsCard} testID="ob-age-range-card">
+                    <Text style={typography.label}>Age range</Text>
+                    <Text style={[typography.h1, { fontSize: 42, lineHeight: 46, marginTop: spacing.sm }]}>
+                      {minPref ?? "—"} – {maxPref ?? "—"}
+                    </Text>
+                    <Text style={[typography.body, { color: colors.textMuted, marginTop: 6 }]}>
+                      Automatically set to ±5 years from your age ({age || "—"}).
+                    </Text>
+                  </View>
+                );
+              })()}
               <Text style={[typography.body, { color: colors.textMuted, marginTop: spacing.md }]}>
-                You can refine roles, industries, and intent later from the Discover filters.
+                You'll see creatives from your city. Refine roles, industries, and intent anytime from the Discover filters.
               </Text>
             </StepWrapper>
           )}
@@ -554,5 +554,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.background,
+  },
+  prefsCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
   },
 });

@@ -1,0 +1,87 @@
+{
+  "project_name": "SetMatch",
+  "theme": "Dark",
+  "archetype": "Archetype 5: Jewel & Luxury (Cinematic/Editorial)",
+  "rationale": "For media creatives, the app should feel like a high-end film festival or an indie production magazine. Using an editorial dark theme avoids the 'tech-bro' look and the generic 'dating app' look. We use moody lighting, film burn accents, and sophisticated serif typography to create a sense of artistic identity and intent.",
+  "typography": {
+    "heading_font": "Cormorant Garamond",
+    "body_font": "Outfit",
+    "rules": {
+      "h1": "text-5xl sm:text-6xl font-serif tracking-tighter leading-none",
+      "h2": "text-3xl sm:text-4xl font-serif tracking-tight leading-tight",
+      "h3": "text-xl sm:text-2xl font-serif tracking-tight",
+      "body": "text-base font-sans leading-relaxed text-slate-300",
+      "labels": "text-xs font-sans uppercase tracking-[0.2em] text-slate-400 font-medium"
+    }
+  },
+  "colors": {
+    "background": "#0A0A0B",
+    "surface_main": "#121214",
+    "surface_glass": "rgba(18, 18, 20, 0.6)",
+    "primary_accent": "#E97B15",
+    "primary_accent_hover": "#F09139",
+    "text_main": "#F3F2EE",
+    "text_muted": "#8A8C94",
+    "border_subtle": "rgba(255, 255, 255, 0.1)",
+    "border_focus": "rgba(233, 123, 21, 0.5)",
+    "success": "#10B981",
+    "danger": "#EF4444"
+  },
+  "layout_and_spacing": {
+    "general": "Generous spacing. Use p-6 or p-8 for major containers. Never cram content. The negative space acts as framing, like a film still.",
+    "bento_grid": "For the user profile view, use a bento grid (grid-cols-1 md:grid-cols-2 lg:grid-cols-4) with gap-4 or gap-6. Mix photo tiles (col-span-2 row-span-2) with prompt tiles (col-span-2 row-span-1).",
+    "discover_card": "Mobile-first full viewport height minus navigation. Use rounded-3xl with overflow-hidden. Content is anchored at the bottom using flex-col justify-end, overlaid on the image."
+  },
+  "surfaces_and_effects": {
+    "cards": "Solid background (#121214) with a 1px border-white/10. No heavy dropshadows. Rely on the 1px border for definition against the #0A0A0B background.",
+    "navigation_tab": "Crystal Glassmorphism. bg-black/60 backdrop-blur-2xl border-t border-white/10. Must feel like optical milled crystal.",
+    "buttons": {
+      "primary": "bg-[#E97B15] text-[#0A0A0B] font-semibold rounded-full px-8 py-4 hover:-translate-y-1 transition-transform",
+      "secondary": "bg-transparent border border-white/20 text-[#F3F2EE] rounded-full px-8 py-4 hover:bg-white/5 transition-colors",
+      "action_circle": "w-16 h-16 rounded-full flex items-center justify-center backdrop-blur-xl bg-white/10 border border-white/20 hover:bg-white/20 hover:scale-105 transition-all"
+    }
+  },
+  "components": {
+    "chips": "Used for 'Roles' and 'Industries'. Rounded-full, px-4 py-2 text-sm border border-white/10 text-slate-300. Selected state: border-[#E97B15] text-[#E97B15] bg-[#E97B15]/10.",
+    "prompts": "Cards displaying user's answers. Light serif font for the prompt question (text-slate-400), and crisp sans-serif for the user's answer (text-white text-lg).",
+    "onboarding_progress": "A thin, cinematic top progress bar. bg-white/10 with an inner bar of bg-[#E97B15].",
+    "filters": "Bottom sheet or side panel using glassmorphism. Use Shadcn sliders with customized track (white/20) and thumb (accent orange)."
+  },
+  "icons_and_assets": {
+    "icon_library": "lucide-react",
+    "icon_style": "Thin, minimalist, stroke-width 1.5. No fill.",
+    "images": {
+      "splash_background": {
+        "url": "https://images.unsplash.com/photo-1766153550988-121007d31002?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODB8MHwxfHNlYXJjaHwxfHxjaW5lbWF0aWMlMjBsaWdodCUyMGxlYWslMjBkYXJrfGVufDB8fHx8MTc3NjQ5Mjk1MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Golden light flares on dark background, used for splash screen and welcome page to set the cinematic mood."
+      },
+      "user_profiles": [
+        {
+          "url": "https://images.unsplash.com/photo-1762274673430-f6ca404104d1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA4Mzl8MHwxfHNlYXJjaHwyfHxmaWxtbWFrZXIlMjBwb3J0cmFpdCUyMGNpbmVtYXRpYyUyMGxpZ2h0aW5nfGVufDB8fHx8MTc3NjQ5MjkzNXww&ixlib=rb-4.1.0&q=85",
+          "description": "Woman illuminated by red/blue cinematic lighting. Use for Discover card examples."
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1619850015932-e2309558c1ad?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA4Mzl8MHwxfHNlYXJjaHwzfHxmaWxtbWFrZXIlMjBwb3J0cmFpdCUyMGNpbmVtYXRpYyUyMGxpZ2h0aW5nfGVufDB8fHx8MTc3NjQ5MjkzNXww&ixlib=rb-4.1.0&q=85",
+          "description": "Man in white button up, cinematic moody lighting. Use for Match screen or Profile view examples."
+        }
+      ],
+      "industry_context": {
+        "url": "https://images.unsplash.com/photo-1681137063068-081072cf04b4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHwyfHxmaWxtJTIwc2V0JTIwYmVoaW5kJTIwdGhlJTIwc2NlbmVzJTIwZGFyayUyMG1vb2R5fGVufDB8fHx8MTc3NjQ5MjkzNXww&ixlib=rb-4.1.0&q=85",
+        "description": "Film set behind the scenes. Can be used in onboarding steps about lifestyle/industry."
+      }
+    }
+  },
+  "testing": {
+    "attributes": "All interactive elements (buttons, links, inputs, chips) MUST include a 'data-testid' attribute in kebab-case."
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the color palette. DO NOT inject default Tailwind blues or generic purple.",
+    "Ensure 'Cormorant Garamond' is imported and applied to headings, and 'Outfit' to body. If not available, fallback to other classic serif and geometric sans respectively.",
+    "For the Discover card, use the provided user profile images with a gradient overlay (from-black/80 to-transparent) at the bottom so text contrast is preserved.",
+    "Use glassmorphism (backdrop-blur-xl with bg-black/60 and 1px white/10 top border) for the bottom navigation bar.",
+    "Include 'data-testid' on every actionable element, e.g., data-testid='like-button', data-testid='role-chip-filmmaker'.",
+    "Never use generic swipe app UI. The layout should look like an editorial feature piece in a magazine (bold, structured, elegant) mixed with functional tech elements (chips, sliders).",
+    "Replace standard 'Select' inputs with custom styled chips where possible (e.g., multi-select for roles).",
+    "Only provide styling rules applicable for .js component files since .tsx files are not available in the project structure."
+  ]
+}

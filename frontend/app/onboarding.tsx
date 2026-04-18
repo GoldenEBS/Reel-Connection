@@ -36,10 +36,10 @@ const STATES = [
   { code: "IL", name: "Illinois" },
 ];
 
-const MIN_PHOTOS = 3;
-const MAX_PHOTOS = 6;
+const MIN_PHOTOS = 2;
+const MAX_PHOTOS = 10;
 
-type Photo = { id: string; data: string; order: number };
+type Photo = { id: string; data: string; order: number; photo_type?: "face" | "body" | "other"; ai_verified?: boolean };
 
 export default function Onboarding() {
   const router = useRouter();
@@ -47,20 +47,22 @@ export default function Onboarding() {
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  const [roles, setRoles] = useState<string[]>([]);
-  const [industries, setIndustries] = useState<string[]>([]);
-  const [workStyle, setWorkStyle] = useState<string>("");
-  const [travel, setTravel] = useState<string>("");
-  const [intent, setIntent] = useState<string>("");
   const [name, setName] = useState("");
+  const [realName, setRealName] = useState("");
+  const [preferredName, setPreferredName] = useState("");
   const [age, setAge] = useState("");
   const [gender, setGender] = useState("");
+  const [genderCustom, setGenderCustom] = useState("");
   const [orientation, setOrientation] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
+  const [cityRecommendation, setCityRecommendation] = useState("");
   const [bio, setBio] = useState("");
   const [currentlyOn, setCurrentlyOn] = useState("");
   const [portfolioUrl, setPortfolioUrl] = useState("");
+  const [workStyle, setWorkStyle] = useState<string[]>([]);
+  const [travel, setTravel] = useState<string>("");
+  const [intent, setIntent] = useState<string[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [promptAnswers, setPromptAnswers] = useState<Record<string, string>>({});
 
@@ -74,7 +76,7 @@ export default function Onboarding() {
         const [r, i, p, me] = await Promise.all([
           api.get("/roles"),
           api.get("/industries"),
-          api.get("/prompts"),
+          api.get("/prompts/random", { params: { count: 3 } }),
           api.get("/profile/me"),
         ]);
         setRolesList(r.data);
@@ -83,13 +85,18 @@ export default function Onboarding() {
         // Prefill from existing profile
         const prof = me.data;
         if (prof.name) setName(prof.name);
+        if (prof.real_name) setRealName(prof.real_name);
+        if (prof.preferred_name) setPreferredName(prof.preferred_name);
         if (prof.age) setAge(String(prof.age));
         if (prof.gender) setGender(prof.gender);
+        if (prof.gender_custom) setGenderCustom(prof.gender_custom);
         if (prof.orientation) setOrientation(prof.orientation);
+        if (prof.city_recommendation) setCityRecommendation(prof.city_recommendation);
+        if (prof.relationship_intent) setIntent(Array.isArray(prof.relationship_intent) ? prof.relationship_intent : [prof.relationship_intent]);
+        if (prof.work_style) setWorkStyle(Array.isArray(prof.work_style) ? prof.work_style : [prof.work_style]);
         if (prof.location) setLocation(prof.location);
         if (prof.bio) setBio(prof.bio);
-        if (prof.relationship_intent) setIntent(prof.relationship_intent);
-        if (prof.work_style) setWorkStyle(prof.work_style);
+        if (prof.work_style) setWorkStyle(Array.isArray(prof.work_style) ? prof.work_style : [prof.work_style]);
         if (prof.travel_frequency) setTravel(prof.travel_frequency);
         if (prof.currently_working_on) setCurrentlyOn(prof.currently_working_on);
         if (prof.portfolio_url) setPortfolioUrl(prof.portfolio_url);
@@ -129,10 +136,24 @@ export default function Onboarding() {
     const asset = result.assets[0];
     if (!asset.base64) return;
     const data = `data:image/jpeg;base64,${asset.base64}`;
-    setPhotos((cur) => [
-      ...cur,
-      { id: `p_${Date.now()}`, data, order: cur.length },
-    ]);
+    // Auto-tag first as face, second as body; rest as other (user can change)
+    const defaultType: "face" | "body" | "other" =
+      !photos.some((p) => p.photo_type === "face") ? "face"
+      : !photos.some((p) => p.photo_type === "body") ? "body"
+      : "other";
+    const newPhoto: Photo = { id: `p_${Date.now()}`, data, order: photos.length, photo_type: defaultType, ai_verified: false };
+    setPhotos((cur) => [...cur, newPhoto]);
+    // Fire MOCKED AI verification (non-blocking)
+    try {
+      const { data: ver } = await api.post("/photos/verify", { photo_type: defaultType });
+      if (ver?.verified) {
+        setPhotos((cur) => cur.map((p) => (p.id === newPhoto.id ? { ...p, ai_verified: true } : p)));
+      }
+    } catch {}
+  };
+
+  const setPhotoType = (id: string, type: "face" | "body" | "other") => {
+    setPhotos((cur) => cur.map((p) => (p.id === id ? { ...p, photo_type: type, ai_verified: false } : p)));
   };
 
   const removePhoto = (id: string) => {
@@ -142,15 +163,18 @@ export default function Onboarding() {
   const stepValid = useMemo(() => {
     switch (step) {
       case 0: // basics
-        return name.trim().length > 0 && !!age && Number(age) >= 18 && city.trim().length > 0 && !!state;
+        return name.trim().length > 0 && !!age && Number(age) >= 18 && city.trim().length > 0 && !!state
+          && (gender !== "Prefer to self-describe" || genderCustom.trim().length > 0);
       case 1: // roles
         return roles.length > 0;
       case 2: // industries
         return industries.length > 0;
-      case 3: // lifestyle
-        return workStyle && travel && intent;
+      case 3: // lifestyle - multi-select
+        return workStyle.length > 0 && !!travel && intent.length > 0;
       case 4: // photos
-        return photos.length >= MIN_PHOTOS;
+        return photos.length >= MIN_PHOTOS
+          && photos.some((p) => p.photo_type === "face")
+          && photos.some((p) => p.photo_type === "body");
       case 5: // bio & prompts
         return bio.trim().length > 0;
       case 6: // prefs (auto-computed from age)
@@ -180,11 +204,15 @@ export default function Onboarding() {
 
       await api.put("/profile/me", {
         name: name.trim(),
+        real_name: realName.trim() || null,
+        preferred_name: preferredName.trim() || null,
         age: ageNum,
         gender: gender || null,
+        gender_custom: gender === "Prefer to self-describe" ? genderCustom.trim() || null : null,
         orientation: orientation || null,
         city: city.trim(),
         state: state,
+        city_recommendation: cityRecommendation.trim() || null,
         bio: bio.trim(),
         relationship_intent: intent,
         work_style: workStyle,
@@ -245,6 +273,8 @@ export default function Onboarding() {
           {step === 0 && (
             <StepWrapper eyebrow="STEP 1 · BASICS" title={"Tell us who\nyou are."}>
               <Input testID="ob-name-input" label="Name" value={name} onChangeText={setName} placeholder="First name" />
+              <Input testID="ob-realname-input" label="Real name" value={realName} onChangeText={setRealName} placeholder="As it appears on your ID" />
+              <Input testID="ob-preferredname-input" label="Preferred name (optional)" value={preferredName} onChangeText={setPreferredName} placeholder="What you'd like to be called" />
               <Input
                 testID="ob-age-input"
                 label="Age"
@@ -269,9 +299,26 @@ export default function Onboarding() {
                 testIdPrefix="ob-state"
               />
               <Text style={{ ...typography.caption, color: colors.textMuted, marginTop: -spacing.sm }}>
-                Reel Connection is live in Pennsylvania, Texas, Georgia, California, New York, and Illinois.
+                Reel Connection is live in Pennsylvania, Texas, Georgia, California, New York, and Illinois. More cities coming soon.
               </Text>
+              <Input
+                testID="ob-city-rec-input"
+                label="Recommend a city (optional)"
+                value={cityRecommendation}
+                onChangeText={setCityRecommendation}
+                placeholder="Where would you love to see us next?"
+              />
               <OptionGroup label="Gender" options={GENDERS} value={gender} onSelect={setGender} testIdPrefix="ob-gender" />
+              {gender === "Prefer to self-describe" ? (
+                <Input
+                  testID="ob-gender-custom-input"
+                  label="Describe yourself (up to 20 characters)"
+                  value={genderCustom}
+                  onChangeText={(v) => setGenderCustom(v.slice(0, 20))}
+                  placeholder="e.g., Genderfluid"
+                  maxLength={20}
+                />
+              ) : null}
               <OptionGroup label="Orientation (optional)" options={ORIENTATIONS} value={orientation} onSelect={setOrientation} testIdPrefix="ob-orientation" />
             </StepWrapper>
           )}
@@ -310,9 +357,31 @@ export default function Onboarding() {
 
           {step === 3 && (
             <StepWrapper eyebrow="STEP 4 · LIFESTYLE" title={"Your creative\nrhythm."}>
-              <OptionGroup label="Work Style" options={WORK_STYLES} value={workStyle} onSelect={setWorkStyle} testIdPrefix="ob-workstyle" />
+              <Text style={typography.label}>Work Style · select all that apply</Text>
+              <View style={styles.chipWrap}>
+                {WORK_STYLES.map((o) => (
+                  <Chip
+                    key={o}
+                    testID={`ob-workstyle-${o.toLowerCase().replace(/\s|-/g, "-")}`}
+                    label={o}
+                    selected={workStyle.includes(o)}
+                    onPress={() => toggle(workStyle, o, setWorkStyle)}
+                  />
+                ))}
+              </View>
               <OptionGroup label="Travel Frequency" options={TRAVEL_FREQ} value={travel} onSelect={setTravel} testIdPrefix="ob-travel" />
-              <OptionGroup label="Relationship Intent" options={RELATIONSHIP_INTENTS} value={intent} onSelect={setIntent} testIdPrefix="ob-intent" />
+              <Text style={typography.label}>Relationship Intent · select all that apply</Text>
+              <View style={styles.chipWrap}>
+                {RELATIONSHIP_INTENTS.map((o) => (
+                  <Chip
+                    key={o}
+                    testID={`ob-intent-${o.toLowerCase().replace(/\s|-/g, "-")}`}
+                    label={o}
+                    selected={intent.includes(o)}
+                    onPress={() => toggle(intent, o, setIntent)}
+                  />
+                ))}
+              </View>
             </StepWrapper>
           )}
 
@@ -329,6 +398,20 @@ export default function Onboarding() {
                     >
                       <Ionicons name="close" size={16} color={colors.textPrimary} />
                     </TouchableOpacity>
+                    <View style={styles.photoTypeRow}>
+                      {(["face", "body", "other"] as const).map((t) => (
+                        <TouchableOpacity
+                          key={t}
+                          testID={`ob-photo-${p.id}-type-${t}`}
+                          onPress={() => setPhotoType(p.id, t)}
+                          style={[styles.photoTypeChip, p.photo_type === t && styles.photoTypeChipActive]}
+                        >
+                          <Text style={[styles.photoTypeText, p.photo_type === t && { color: colors.accent }]}>
+                            {t === "face" ? "Face" : t === "body" ? "Body" : "Other"}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   </View>
                 ))}
                 {photos.length < MAX_PHOTOS && (
@@ -343,9 +426,8 @@ export default function Onboarding() {
                 )}
               </View>
               <Text style={styles.hint}>
-                {photos.length < MIN_PHOTOS
-                  ? `Add ${MIN_PHOTOS - photos.length} more to continue.`
-                  : `${photos.length} / ${MAX_PHOTOS} photos added.`}
+                Minimum: 1 face selfie + 1 full or 3/4 body shot · up to {MAX_PHOTOS} total.
+                {"\n"}AI verification is MOCKED for now — real face/body detection coming soon.
               </Text>
             </StepWrapper>
           )}
@@ -376,7 +458,24 @@ export default function Onboarding() {
                 placeholder="https://yourwork.com"
                 autoCapitalize="none"
               />
-              <Text style={[typography.label, { marginTop: spacing.md }]}>Prompts (answer any 3)</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: spacing.md }}>
+                <Text style={typography.label}>Answer 3 questions</Text>
+                <TouchableOpacity
+                  testID="ob-regenerate-prompts-btn"
+                  onPress={async () => {
+                    try {
+                      const excludeIds = promptsList.map((p) => p.id).join(",");
+                      const { data } = await api.get("/prompts/random", { params: { count: 3, exclude: excludeIds } });
+                      setPromptsList(data);
+                      setPromptAnswers({});
+                    } catch {}
+                  }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                >
+                  <Ionicons name="refresh" size={14} color={colors.accent} />
+                  <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "600", letterSpacing: 1 }}>NEW SET</Text>
+                </TouchableOpacity>
+              </View>
               {promptsList.map((p) => (
                 <View key={p.id} style={styles.promptBlock}>
                   <Text style={styles.promptQ}>{p.question}</Text>
@@ -571,6 +670,24 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
+  photoTypeRow: {
+    position: "absolute",
+    bottom: 4,
+    left: 4,
+    right: 4,
+    flexDirection: "row",
+    gap: 3,
+    justifyContent: "center",
+  },
+  photoTypeChip: {
+    flex: 1,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    alignItems: "center",
+  },
+  photoTypeChipActive: { backgroundColor: "rgba(233,123,21,0.25)", borderWidth: 1, borderColor: "rgba(233,123,21,0.7)" },
+  photoTypeText: { color: colors.textPrimary, fontSize: 10, fontWeight: "600", letterSpacing: 0.5 },
   prefsCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

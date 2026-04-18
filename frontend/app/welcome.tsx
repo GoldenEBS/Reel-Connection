@@ -31,7 +31,7 @@ export default function Welcome() {
           <Text style={styles.title}>Where creatives find{"\n"}their people.</Text>
           <Text style={styles.subtitle}>
             A dating space designed for filmmakers, editors, photographers, and the crews behind the lens.
-            {"\n\n"}Live in PA, TX, GA, CA, NY, and IL.
+            {"\n\n"}Live in PA, TX, GA, CA, NY, and IL. More cities coming soon.
           </Text>
         </View>
 

@@ -227,11 +227,21 @@ SEED_INDUSTRIES = [
 ]
 
 SEED_PROMPTS = [
-    {"id": "prompt_1", "question": "My creative life looks like..."},
-    {"id": "prompt_2", "question": "Perfect date after a shoot..."},
-    {"id": "prompt_3", "question": "One film I love and why..."},
-    {"id": "prompt_4", "question": "What I need in a partner during crunch time..."},
-    {"id": "prompt_5", "question": "The project I'm most proud of..."},
+    {"id": "prompt_1", "question": "I feel most myself when..."},
+    {"id": "prompt_2", "question": "The last time I cried during a film..."},
+    {"id": "prompt_3", "question": "My attachment style in 3 words..."},
+    {"id": "prompt_4", "question": "What I need from a partner during a hard shoot..."},
+    {"id": "prompt_5", "question": "The project I was most afraid to make..."},
+    {"id": "prompt_6", "question": "A role I'd never cast myself in (and why I'd want to)..."},
+    {"id": "prompt_7", "question": "The version of me that shows up on set vs. at home..."},
+    {"id": "prompt_8", "question": "The compliment that lands deepest with me..."},
+    {"id": "prompt_9", "question": "A memory that still directs the way I love..."},
+    {"id": "prompt_10", "question": "What I want someone to notice before they notice my reel..."},
+    {"id": "prompt_11", "question": "The story I tell myself when I'm alone at 2am..."},
+    {"id": "prompt_12", "question": "The conflict I'll always avoid (and the one I'll always step into)..."},
+    {"id": "prompt_13", "question": "A boundary I used to be bad at holding..."},
+    {"id": "prompt_14", "question": "What 'safe' actually looks like for me..."},
+    {"id": "prompt_15", "question": "The first person I call after a really good day..."},
 ]
 
 
@@ -252,7 +262,9 @@ async def seed_database():
         ])
 
     prompts_count = await db.prompts.count_documents({})
-    if prompts_count == 0:
+    if prompts_count < len(SEED_PROMPTS):
+        # Re-seed prompts to cover the new psychological pool
+        await db.prompts.delete_many({})
         await db.prompts.insert_many([{**p, "order": i} for i, p in enumerate(SEED_PROMPTS)])
 
     # Seed demo users if empty OR if any are missing state field (legacy migration)
@@ -747,6 +759,17 @@ async def get_prompts():
     return prompts
 
 
+@api_router.get("/prompts/random")
+async def get_random_prompts(count: int = Query(3, le=10), exclude: Optional[str] = Query(None)):
+    import random
+    exclude_ids = set((exclude or "").split(",")) if exclude else set()
+    all_prompts = await db.prompts.find({"id": {"$nin": list(exclude_ids)}}, {"_id": 0}).to_list(200)
+    if not all_prompts:
+        all_prompts = await db.prompts.find({}, {"_id": 0}).to_list(200)
+    pick = random.sample(all_prompts, min(count, len(all_prompts)))
+    return pick
+
+
 # =========================
 # PROFILE ROUTES
 # =========================
@@ -778,15 +801,30 @@ async def update_my_profile(payload: ProfileUpdateRequest, current: User = Depen
         prefs["max_age"] = entered_age + 5
         update_data["preferences"] = prefs
 
+    # Enforce photo minimums: at least 1 face + 1 body (user-tagged), max 10
+    if "photos" in update_data:
+        photos = update_data["photos"] or []
+        if len(photos) > 10:
+            raise HTTPException(status_code=400, detail="You can have up to 10 photos.")
+        # Only enforce type minimums once onboarding-complete fields are all set (let partial saves work)
+
+    # Enforce gender_custom length
+    if update_data.get("gender_custom") and len(update_data["gender_custom"]) > 20:
+        raise HTTPException(status_code=400, detail="Self-description must be 20 characters or fewer.")
+
     update_data["updated_at"] = datetime.now(timezone.utc)
 
     # Mark onboarding complete if key fields are filled
     profile = await db.profiles.find_one({"user_id": current.user_id}, {"_id": 0})
     merged = {**profile, **update_data} if profile else update_data
 
+    has_face = any((p.get("photo_type") == "face") for p in (merged.get("photos", []) or []))
+    has_body = any((p.get("photo_type") == "body") for p in (merged.get("photos", []) or []))
+
     required_ok = (
         merged.get("name") and merged.get("age") and merged.get("city") and merged.get("state")
-        and len(merged.get("photos", []) or []) >= 3
+        and len(merged.get("photos", []) or []) >= 2
+        and has_face and has_body
         and len(merged.get("roles", []) or []) >= 1
     )
     if required_ok:
@@ -1326,6 +1364,25 @@ async def list_call_to_sets(match_id: str, current: User = Depends(get_current_u
         raise HTTPException(status_code=403, detail="Not a party to this match")
     plans = await db.call_to_sets.find({"match_id": match_id}, {"_id": 0}).sort("scheduled_for", -1).to_list(100)
     return plans
+
+
+@api_router.post("/photos/verify")
+async def verify_photo(payload: Dict[str, Any], current: User = Depends(get_current_user)):
+    """AI photo verification stub. Returns {verified, photo_type_detected, confidence}.
+
+    MOCKED: In production this would call a vision model (Gemini / GPT-4V) via the
+    Emergent Universal Key to verify: (1) the declared photo_type matches reality,
+    (2) facial selfies show a real face, (3) body shots are at least 3/4 body.
+    For MVP we trust the user's tag and return {verified: true}.
+    """
+    declared_type = payload.get("photo_type", "other")
+    return {
+        "verified": True,
+        "photo_type_detected": declared_type,
+        "confidence": 0.0,
+        "mocked": True,
+        "note": "MOCKED — real AI verification pending. Vision model integration will confirm face vs. full/3-4 body."
+    }
 
 
 # =========================

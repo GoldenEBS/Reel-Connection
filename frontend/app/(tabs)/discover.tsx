@@ -1,0 +1,519 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { useFocusEffect } from "@react-navigation/native";
+import { api, Profile } from "../../src/api";
+import Chip from "../../src/components/Chip";
+import Button from "../../src/components/Button";
+import { colors, radius, spacing, typography } from "../../src/theme";
+
+type FilterState = {
+  min_age?: number;
+  max_age?: number;
+  roles: string[];
+  industries: string[];
+  relationship_intent?: string;
+};
+
+export default function Discover() {
+  const router = useRouter();
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [showFilters, setShowFilters] = useState(false);
+  const [showMatch, setShowMatch] = useState<{ match_id: string; other: Profile } | null>(null);
+  const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
+  const [industries, setIndustries] = useState<{ id: string; name: string }[]>([]);
+  const [filters, setFilters] = useState<FilterState>({ roles: [], industries: [] });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params: Record<string, any> = { limit: 20 };
+      if (filters.min_age) params.min_age = filters.min_age;
+      if (filters.max_age) params.max_age = filters.max_age;
+      if (filters.roles.length) params.roles = filters.roles.join(",");
+      if (filters.industries.length) params.industries = filters.industries.join(",");
+      if (filters.relationship_intent) params.relationship_intent = filters.relationship_intent;
+      const { data } = await api.get("/discover", { params });
+      setProfiles(data);
+      setCurrentIdx(0);
+    } catch (e) {
+      console.error("Discover load failed", e);
+    } finally {
+      setLoading(false);
+    }
+  }, [filters]);
+
+  useEffect(() => {
+    (async () => {
+      const [r, i] = await Promise.all([api.get("/roles"), api.get("/industries")]);
+      setRoles(r.data);
+      setIndustries(i.data);
+    })();
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const current = profiles[currentIdx];
+
+  const handleLike = async () => {
+    if (!current) return;
+    const target = current;
+    setCurrentIdx((i) => i + 1);
+    try {
+      const { data } = await api.post("/likes", { liked_user_id: target.user_id });
+      if (data.is_match) {
+        setShowMatch({ match_id: data.match_id, other: target });
+      }
+    } catch (e) {
+      console.error("Like failed", e);
+    }
+  };
+
+  const handlePass = async () => {
+    if (!current) return;
+    const target = current;
+    setCurrentIdx((i) => i + 1);
+    try {
+      await api.post("/passes", { liked_user_id: target.user_id });
+    } catch (e) {
+      console.error("Pass failed", e);
+    }
+  };
+
+  const photoUri =
+    current?.photos?.[0]?.data || current?.photos?.[0]?.url || undefined;
+
+  return (
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      {/* Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={[typography.label, { color: colors.accent }]}>SETMATCH</Text>
+          <Text style={typography.h2}>Discover</Text>
+        </View>
+        <TouchableOpacity
+          testID="discover-filters-btn"
+          onPress={() => setShowFilters(true)}
+          style={styles.iconBtn}
+        >
+          <Ionicons name="options-outline" size={22} color={colors.textPrimary} />
+        </TouchableOpacity>
+      </View>
+
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      ) : !current ? (
+        <View style={styles.centered}>
+          <Ionicons name="film-outline" size={54} color={colors.textMuted} />
+          <Text style={[typography.h3, { marginTop: spacing.md }]}>That's everyone for now.</Text>
+          <Text style={[typography.body, { color: colors.textMuted, textAlign: "center", maxWidth: 320 }]}>
+            Adjust your filters or check back later — new creatives join daily.
+          </Text>
+          <View style={{ height: spacing.md }} />
+          <Button label="Refresh" onPress={load} variant="secondary" testID="discover-refresh-btn" />
+        </View>
+      ) : (
+        <View style={styles.cardWrap}>
+          <Pressable
+            testID="discover-card-open-profile"
+            onPress={() => router.push(`/user/${current.user_id}`)}
+            style={styles.card}
+          >
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} style={styles.cardImg} />
+            ) : (
+              <View style={[styles.cardImg, { backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" }]}>
+                <Ionicons name="person" size={80} color={colors.textDim} />
+              </View>
+            )}
+            <LinearGradient
+              colors={["transparent", "rgba(10,10,11,0.2)", "rgba(10,10,11,0.95)"]}
+              style={styles.gradient}
+            />
+            <View style={styles.cardContent}>
+              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}>
+                <Text style={styles.cardName}>
+                  {current.name}
+                  {current.age ? <Text style={styles.cardAge}>, {current.age}</Text> : null}
+                </Text>
+              </View>
+              {current.location ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
+                  <Text style={styles.cardMeta}>{current.location}</Text>
+                </View>
+              ) : null}
+              <View style={styles.cardChips}>
+                {current.roles?.slice(0, 3).map((r) => (
+                  <View key={r} style={styles.cardChip}>
+                    <Text style={styles.cardChipText}>{r}</Text>
+                  </View>
+                ))}
+              </View>
+              {current.bio ? (
+                <Text style={styles.cardBio} numberOfLines={2}>
+                  {current.bio}
+                </Text>
+              ) : null}
+              <View style={styles.tapHint}>
+                <Ionicons name="chevron-up" size={14} color={colors.textMuted} />
+                <Text style={{ color: colors.textMuted, fontSize: 12, letterSpacing: 1 }}>TAP TO VIEW FULL PROFILE</Text>
+              </View>
+            </View>
+          </Pressable>
+
+          <View style={styles.actions}>
+            <TouchableOpacity
+              testID="discover-pass-btn"
+              onPress={handlePass}
+              style={[styles.actionBtn, styles.passBtn]}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="close" size={30} color={colors.textPrimary} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="discover-like-btn"
+              onPress={handleLike}
+              style={[styles.actionBtn, styles.likeBtn]}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="heart" size={28} color={colors.background} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* Filters modal */}
+      <Modal visible={showFilters} animationType="slide" transparent onRequestClose={() => setShowFilters(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.sheetHandle} />
+            <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }}>
+              <Text style={[typography.label, { color: colors.accent }]}>REFINE</Text>
+              <Text style={[typography.h2, { marginTop: 4 }]}>Filters</Text>
+
+              <View style={{ height: spacing.lg }} />
+              <Text style={typography.label}>Age Range</Text>
+              <View style={{ flexDirection: "row", gap: spacing.md, marginTop: spacing.sm }}>
+                <AgeField
+                  label="Min"
+                  value={filters.min_age}
+                  onChange={(v) => setFilters({ ...filters, min_age: v })}
+                />
+                <AgeField
+                  label="Max"
+                  value={filters.max_age}
+                  onChange={(v) => setFilters({ ...filters, max_age: v })}
+                />
+              </View>
+
+              <View style={{ height: spacing.lg }} />
+              <Text style={typography.label}>Roles</Text>
+              <View style={styles.chipWrap}>
+                {roles.map((r) => (
+                  <Chip
+                    key={r.id}
+                    label={r.name}
+                    testID={`filter-role-${r.name.toLowerCase().replace(/\s/g, "-")}`}
+                    selected={filters.roles.includes(r.name)}
+                    onPress={() =>
+                      setFilters({
+                        ...filters,
+                        roles: filters.roles.includes(r.name)
+                          ? filters.roles.filter((x) => x !== r.name)
+                          : [...filters.roles, r.name],
+                      })
+                    }
+                  />
+                ))}
+              </View>
+
+              <View style={{ height: spacing.lg }} />
+              <Text style={typography.label}>Industries</Text>
+              <View style={styles.chipWrap}>
+                {industries.map((r) => (
+                  <Chip
+                    key={r.id}
+                    label={r.name}
+                    testID={`filter-industry-${r.name.toLowerCase().replace(/\s|\//g, "-")}`}
+                    selected={filters.industries.includes(r.name)}
+                    onPress={() =>
+                      setFilters({
+                        ...filters,
+                        industries: filters.industries.includes(r.name)
+                          ? filters.industries.filter((x) => x !== r.name)
+                          : [...filters.industries, r.name],
+                      })
+                    }
+                  />
+                ))}
+              </View>
+
+              <View style={{ height: spacing.lg }} />
+              <Text style={typography.label}>Relationship Intent</Text>
+              <View style={styles.chipWrap}>
+                {["Long-term", "Short-term", "Casual", "Figuring it out"].map((i) => (
+                  <Chip
+                    key={i}
+                    label={i}
+                    testID={`filter-intent-${i.toLowerCase().replace(/\s/g, "-")}`}
+                    selected={filters.relationship_intent === i}
+                    onPress={() =>
+                      setFilters({
+                        ...filters,
+                        relationship_intent: filters.relationship_intent === i ? undefined : i,
+                      })
+                    }
+                  />
+                ))}
+              </View>
+
+              <View style={{ height: spacing.xl }} />
+              <Button
+                label="Apply filters"
+                testID="filter-apply-btn"
+                onPress={() => {
+                  setShowFilters(false);
+                  load();
+                }}
+                fullWidth
+              />
+              <View style={{ height: spacing.sm }} />
+              <Button
+                label="Clear"
+                variant="ghost"
+                testID="filter-clear-btn"
+                onPress={() => setFilters({ roles: [], industries: [] })}
+                fullWidth
+              />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Match celebration */}
+      <Modal visible={!!showMatch} transparent animationType="fade" onRequestClose={() => setShowMatch(null)}>
+        <View style={styles.matchBackdrop}>
+          <View style={styles.matchContent}>
+            <Text style={[typography.label, { color: colors.accent, textAlign: "center" }]}>A MATCH</Text>
+            <Text style={[typography.display, { fontSize: 56, textAlign: "center", marginTop: 8 }]}>
+              Cut.{"\n"}It's a match.
+            </Text>
+            <Text style={[typography.body, { textAlign: "center", marginTop: spacing.md, color: colors.textMuted }]}>
+              You and {showMatch?.other.name} both said yes.
+            </Text>
+            <View style={{ height: spacing.xl }} />
+            <Button
+              testID="match-message-btn"
+              label="Send a message"
+              onPress={() => {
+                const m = showMatch;
+                setShowMatch(null);
+                if (m) router.push(`/chat/${m.match_id}`);
+              }}
+              fullWidth
+            />
+            <View style={{ height: spacing.sm }} />
+            <Button
+              testID="match-keep-swiping-btn"
+              label="Keep discovering"
+              variant="ghost"
+              onPress={() => setShowMatch(null)}
+              fullWidth
+            />
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+function AgeField({ label, value, onChange }: { label: string; value?: number; onChange: (n?: number) => void }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={[typography.caption, { marginBottom: 6 }]}>{label}</Text>
+      <View style={styles.ageField}>
+        <TouchableOpacity
+          testID={`filter-age-${label.toLowerCase()}-dec`}
+          onPress={() => onChange(value ? Math.max(18, value - 1) : 18)}
+          style={styles.ageBtn}
+        >
+          <Ionicons name="remove" size={18} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <Text style={{ color: colors.textPrimary, fontSize: 18, minWidth: 30, textAlign: "center" }}>
+          {value ?? "—"}
+        </Text>
+        <TouchableOpacity
+          testID={`filter-age-${label.toLowerCase()}-inc`}
+          onPress={() => onChange(value ? Math.min(99, value + 1) : 25)}
+          style={styles.ageBtn}
+        >
+          <Ionicons name="add" size={18} color={colors.textPrimary} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+  },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  centered: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.xl,
+    gap: spacing.sm,
+  },
+  cardWrap: {
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 100,
+    gap: spacing.md,
+    maxWidth: 520,
+    width: "100%",
+    alignSelf: "center",
+  },
+  card: {
+    flex: 1,
+    borderRadius: radius.xl,
+    overflow: "hidden",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardImg: { width: "100%", height: "100%" },
+  gradient: { ...StyleSheet.absoluteFillObject },
+  cardContent: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: spacing.lg,
+    gap: 8,
+  },
+  cardName: { ...typography.h1, fontSize: 34, lineHeight: 38, color: colors.textPrimary },
+  cardAge: { ...typography.h1, fontSize: 26, color: colors.textSecondary, fontWeight: "400" },
+  cardMeta: { color: colors.textSecondary, fontSize: 14 },
+  cardChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
+  cardChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.15)",
+  },
+  cardChipText: { color: colors.textPrimary, fontSize: 12, fontWeight: "500" },
+  cardBio: { color: colors.textSecondary, fontSize: 14, marginTop: 6, lineHeight: 20 },
+  tapHint: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8, opacity: 0.8 },
+  actions: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: spacing.xl,
+    paddingTop: spacing.md,
+  },
+  actionBtn: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  passBtn: {
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  likeBtn: {
+    backgroundColor: colors.accent,
+  },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
+  modalSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    maxHeight: "85%",
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: colors.border,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+    alignSelf: "center",
+    marginTop: 10,
+  },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.sm },
+  ageField: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.background,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 10,
+  },
+  ageBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceElevated,
+  },
+  matchBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(10,10,11,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.lg,
+  },
+  matchContent: {
+    width: "100%",
+    maxWidth: 460,
+  },
+});

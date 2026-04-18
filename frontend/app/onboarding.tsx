@@ -63,6 +63,8 @@ export default function Onboarding() {
   const [workStyle, setWorkStyle] = useState<string[]>([]);
   const [travel, setTravel] = useState<string>("");
   const [intent, setIntent] = useState<string[]>([]);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [industries, setIndustries] = useState<string[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [promptAnswers, setPromptAnswers] = useState<Record<string, string>>({});
 

@@ -14,18 +14,21 @@ import { Ionicons } from "@expo/vector-icons";
 import Button from "../src/components/Button";
 import Input from "../src/components/Input";
 import Chip from "../src/components/Chip";
-import { api } from "../src/api";
+import { api, storage } from "../src/api";
 import { useAuth } from "../src/auth";
 import { colors, spacing, typography } from "../src/theme";
 
+const DATING_PREFS = ["Male", "Female", "Other", "Everyone"];
+
 export default function Register() {
   const router = useRouter();
-  const { register } = useAuth();
+  const { refresh: refreshAuth } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [genre, setGenre] = useState("");
   const [genres, setGenres] = useState<{ id: string; name: string }[]>([]);
+  const [datingPref, setDatingPref] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -40,8 +43,8 @@ export default function Register() {
 
   const handleRegister = async () => {
     setError("");
-    if (!name || !email || !password || !genre) {
-      setError("Please fill in all fields and pick a favorite genre");
+    if (!name || !email || !password || !genre || !datingPref) {
+      setError("Please fill in all fields, pick a favorite genre, and choose who you'd like to see");
       return;
     }
     if (password.length < 6) {
@@ -50,7 +53,16 @@ export default function Register() {
     }
     setLoading(true);
     try {
-      await register(email.trim().toLowerCase(), password, name.trim(), genre);
+      const { data } = await api.post("/auth/register", {
+        email: email.trim().toLowerCase(),
+        password,
+        name: name.trim(),
+        genre,
+        dating_preference: datingPref,
+      });
+      await storage.setToken(data.session_token);
+      // Refresh via auth context by calling register util is clean; but we already posted. Just push to onboarding.
+      await refreshAuth();
       router.replace("/onboarding");
     } catch (e: any) {
       setError(e?.response?.data?.detail || "Registration failed");
@@ -104,6 +116,21 @@ export default function Register() {
                     label={g.name}
                     selected={genre === g.name}
                     onPress={() => setGenre(g.name)}
+                  />
+                ))}
+              </View>
+            </View>
+            <View style={{ gap: 8, marginTop: spacing.sm }}>
+              <Text style={typography.label}>Show me</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 13 }}>Who you'd like to see in The Agency.</Text>
+              <View style={styles.chipWrap}>
+                {DATING_PREFS.map((p) => (
+                  <Chip
+                    key={p}
+                    testID={`register-pref-${p.toLowerCase()}`}
+                    label={p}
+                    selected={datingPref === p}
+                    onPress={() => setDatingPref(p)}
                   />
                 ))}
               </View>

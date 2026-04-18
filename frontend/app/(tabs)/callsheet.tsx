@@ -123,7 +123,7 @@ export default function CallSheetScreen() {
           disabled={!canPromote}
           style={[styles.promoteBtn, !canPromote && { opacity: 0.4 }]}
         >
-          <Ionicons name="star" size={16} color={colors.accent} />
+          <Ionicons name="star" size={14} color={colors.accent} />
           <Text style={styles.promoteText}>AUDITION</Text>
         </TouchableOpacity>
       </View>
@@ -174,7 +174,7 @@ export default function CallSheetScreen() {
         <Text style={typography.h2}>Call Sheet</Text>
         {callsheet ? (
           <Text style={{ color: colors.textMuted, marginTop: 4, fontSize: 13 }}>
-            Audition {callsheet.slots_used}/{callsheet.slots_total} · Call Backs {callbacks.length}/10
+            Call Sheet {callbacks.length}/10 · Audition {callsheet.slots_used}/{callsheet.slots_total}
           </Text>
         ) : null}
       </View>
@@ -195,7 +195,7 @@ export default function CallSheetScreen() {
           style={[styles.tab, tab === "callbacks" && styles.tabActive]}
         >
           <Text style={[styles.tabText, tab === "callbacks" && styles.tabTextActive]}>
-            Call Backs · {callbacks.length}
+            Call Sheet · {callbacks.length}/10
           </Text>
         </TouchableOpacity>
       </View>
@@ -238,10 +238,10 @@ export default function CallSheetScreen() {
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons name="call-outline" size={42} color={colors.textMuted} />
-              <Text style={[typography.h3, { marginTop: spacing.sm }]}>No Call Backs yet.</Text>
+              <Ionicons name="bookmark-outline" size={42} color={colors.textMuted} />
+              <Text style={[typography.h3, { marginTop: spacing.sm }]}>Your Call Sheet is empty.</Text>
               <Text style={[typography.body, { color: colors.textMuted, textAlign: "center", maxWidth: 320, marginTop: 6 }]}>
-                Head to The Agency and call someone back. Max 10 at a time.
+                Head to The Agency and Call Back someone. Up to 10 profiles can live here at a time.
               </Text>
             </View>
           }

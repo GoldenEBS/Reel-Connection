@@ -46,6 +46,7 @@ class RegisterRequest(BaseModel):
     password: str
     name: str
     genre: Optional[str] = None
+    dating_preference: Optional[str] = None  # "Male" | "Female" | "Other" | "Everyone"
 
 
 class LoginRequest(BaseModel):
@@ -66,6 +67,7 @@ class Profile(BaseModel):
     user_id: str
     name: str
     genre: Optional[str] = None
+    dating_preference: Optional[str] = None
     age: Optional[int] = None
     gender: Optional[str] = None
     orientation: Optional[str] = None
@@ -93,6 +95,7 @@ class Profile(BaseModel):
 class ProfileUpdateRequest(BaseModel):
     name: Optional[str] = None
     genre: Optional[str] = None
+    dating_preference: Optional[str] = None
     age: Optional[int] = None
     gender: Optional[str] = None
     orientation: Optional[str] = None
@@ -859,6 +862,17 @@ async def discover(
 
     if relationship_intent:
         query["relationship_intent"] = relationship_intent
+
+    # Apply the user's stored dating preference (gender filter)
+    me_profile = await db.profiles.find_one({"user_id": current.user_id}, {"_id": 0, "dating_preference": 1})
+    pref = (me_profile or {}).get("dating_preference")
+    if pref == "Male":
+        query["gender"] = "Male"
+    elif pref == "Female":
+        query["gender"] = "Female"
+    elif pref == "Other":
+        query["gender"] = {"$in": ["Non-binary", "Prefer to self-describe"]}
+    # "Everyone" or unset → no gender filter
 
     profiles = await db.profiles.find(query, {"_id": 0}).limit(limit).to_list(limit)
     return profiles

@@ -199,7 +199,7 @@ export default function Discover() {
               style={[styles.actionBtn, styles.likeBtn]}
               activeOpacity={0.8}
             >
-              <Ionicons name="call-outline" size={24} color={colors.background} />
+              <Ionicons name="bookmark" size={22} color={colors.background} />
               <Text style={[styles.actionLabel, { color: colors.background }]}>CALL BACK</Text>
             </TouchableOpacity>
           </View>

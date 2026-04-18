@@ -9,10 +9,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDistanceToNow } from "date-fns";
-import { useFocusEffect } from "@react-navigation/native";
 import { api, MatchSummary } from "../../src/api";
 import { colors, radius, spacing, typography } from "../../src/theme";
 

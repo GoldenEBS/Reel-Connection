@@ -873,13 +873,20 @@ async def discover(
     relationship_intent: Optional[str] = Query(None),
     limit: int = Query(20, le=50)
 ):
-    # Build exclusion list
-    liked_docs = await db.likes.find({"liker_id": current.user_id}, {"_id": 0, "liked_id": 1}).to_list(10000)
+    # Build exclusion list (capped reads, indexed fields)
+    liked_docs = await db.likes.find({"liker_id": current.user_id}, {"_id": 0, "liked_id": 1}).to_list(2000)
     liked_ids = {d["liked_id"] for d in liked_docs}
 
-    blocked_by_me = await db.blocks.find({"blocker_id": current.user_id}, {"_id": 0, "blocked_id": 1}).to_list(10000)
-    blocked_me = await db.blocks.find({"blocked_id": current.user_id}, {"_id": 0, "blocker_id": 1}).to_list(10000)
-    blocked_ids = {d["blocked_id"] for d in blocked_by_me} | {d["blocker_id"] for d in blocked_me}
+    block_docs = await db.blocks.find(
+        {"$or": [{"blocker_id": current.user_id}, {"blocked_id": current.user_id}]},
+        {"_id": 0, "blocker_id": 1, "blocked_id": 1}
+    ).to_list(1000)
+    blocked_ids = set()
+    for d in block_docs:
+        if d.get("blocker_id") == current.user_id:
+            blocked_ids.add(d.get("blocked_id"))
+        else:
+            blocked_ids.add(d.get("blocker_id"))
 
     exclude_ids = liked_ids | blocked_ids | {current.user_id}
 
@@ -1013,19 +1020,36 @@ async def get_matches(current: User = Depends(get_current_user)):
         ]
     }, {"_id": 0}).sort("matched_at", -1).to_list(500)
 
+    if not matches:
+        return []
+
+    # Batch fetch profiles for all "other users" in one query
+    other_ids = [m["user2_id"] if m["user1_id"] == current.user_id else m["user1_id"] for m in matches]
+    profile_docs = await db.profiles.find(
+        {"user_id": {"$in": other_ids}},
+        {"_id": 0, "user_id": 1, "name": 1, "age": 1, "photos": 1, "roles": 1}
+    ).to_list(len(other_ids))
+    profile_by_id = {p["user_id"]: p for p in profile_docs}
+
+    # Batch fetch last messages using aggregation
+    match_ids = [m["match_id"] for m in matches]
+    last_msg_pipeline = [
+        {"$match": {"match_id": {"$in": match_ids}}},
+        {"$sort": {"created_at": -1}},
+        {"$group": {"_id": "$match_id", "last_message": {"$first": "$$ROOT"}}},
+    ]
+    last_by_match = {}
+    async for doc in db.messages.aggregate(last_msg_pipeline):
+        msg = doc["last_message"]
+        msg.pop("_id", None)
+        last_by_match[doc["_id"]] = msg
+
     result = []
     for m in matches:
         other_id = m["user2_id"] if m["user1_id"] == current.user_id else m["user1_id"]
-        other = await db.profiles.find_one({"user_id": other_id}, {"_id": 0})
+        other = profile_by_id.get(other_id)
         if not other:
             continue
-
-        last_msg = await db.messages.find_one(
-            {"match_id": m["match_id"]},
-            {"_id": 0},
-            sort=[("created_at", -1)]
-        )
-
         result.append({
             "match_id": m["match_id"],
             "matched_at": m["matched_at"],
@@ -1036,7 +1060,7 @@ async def get_matches(current: User = Depends(get_current_user)):
                 "photos": other.get("photos", []),
                 "roles": other.get("roles", []),
             },
-            "last_message": last_msg
+            "last_message": last_by_match.get(m["match_id"])
         })
     return result
 
@@ -1130,16 +1154,28 @@ async def get_callbacks(current: User = Depends(get_current_user)):
         "promoted_to_callsheet": {"$ne": True}
     }, {"_id": 0}).sort("created_at", -1).to_list(100)
 
+    if not callbacks:
+        return []
+
+    liked_ids = [cb["liked_id"] for cb in callbacks]
+
+    profile_docs = await db.profiles.find(
+        {"user_id": {"$in": liked_ids}},
+        {"_id": 0, "user_id": 1, "name": 1, "genre": 1, "age": 1, "location": 1, "roles": 1, "photos": 1}
+    ).to_list(len(liked_ids))
+    profile_by_id = {p["user_id"]: p for p in profile_docs}
+
+    mutual_docs = await db.likes.find(
+        {"liker_id": {"$in": liked_ids}, "liked_id": current.user_id, "is_pass": {"$ne": True}},
+        {"_id": 0, "liker_id": 1}
+    ).to_list(len(liked_ids))
+    mutual_set = {d["liker_id"] for d in mutual_docs}
+
     result = []
     for cb in callbacks:
-        prof = await db.profiles.find_one({"user_id": cb["liked_id"]}, {"_id": 0})
+        prof = profile_by_id.get(cb["liked_id"])
         if not prof:
             continue
-        # Check if they also called us back (mutual)
-        mutual = await db.likes.find_one({
-            "liker_id": cb["liked_id"], "liked_id": current.user_id,
-            "is_pass": {"$ne": True}
-        }, {"_id": 0})
         result.append({
             "user_id": prof["user_id"],
             "name": prof.get("name"),
@@ -1149,7 +1185,7 @@ async def get_callbacks(current: User = Depends(get_current_user)):
             "roles": prof.get("roles", []),
             "photos": prof.get("photos", []),
             "added_at": cb.get("created_at"),
-            "mutual": bool(mutual),
+            "mutual": cb["liked_id"] in mutual_set,
         })
     return result
 
@@ -1164,25 +1200,35 @@ async def get_callsheet(current: User = Depends(get_current_user)):
 
     picks = doc.get("picks", []) if doc else []
     enriched = []
-    for p in picks:
-        prof = await db.profiles.find_one({"user_id": p["user_id"]}, {"_id": 0})
-        if not prof:
-            continue
-        mutual_on_sheet = await db.call_sheets.find_one({
-            "user_id": p["user_id"],
-            "picks.user_id": current.user_id
-        }, {"_id": 0})
-        enriched.append({
-            "user_id": prof["user_id"],
-            "name": prof.get("name"),
-            "genre": prof.get("genre"),
-            "age": prof.get("age"),
-            "location": prof.get("location"),
-            "roles": prof.get("roles", []),
-            "photos": prof.get("photos", []),
-            "added_at": p.get("added_at"),
-            "mutual_audition": bool(mutual_on_sheet),
-        })
+    if picks:
+        pick_ids = [p["user_id"] for p in picks]
+        profile_docs = await db.profiles.find(
+            {"user_id": {"$in": pick_ids}},
+            {"_id": 0, "user_id": 1, "name": 1, "genre": 1, "age": 1, "location": 1, "roles": 1, "photos": 1}
+        ).to_list(len(pick_ids))
+        profile_by_id = {p["user_id"]: p for p in profile_docs}
+
+        mutual_docs = await db.call_sheets.find(
+            {"user_id": {"$in": pick_ids}, "picks.user_id": current.user_id},
+            {"_id": 0, "user_id": 1}
+        ).to_list(len(pick_ids))
+        mutual_set = {d["user_id"] for d in mutual_docs}
+
+        for p in picks:
+            prof = profile_by_id.get(p["user_id"])
+            if not prof:
+                continue
+            enriched.append({
+                "user_id": prof["user_id"],
+                "name": prof.get("name"),
+                "genre": prof.get("genre"),
+                "age": prof.get("age"),
+                "location": prof.get("location"),
+                "roles": prof.get("roles", []),
+                "photos": prof.get("photos", []),
+                "added_at": p.get("added_at"),
+                "mutual_audition": p["user_id"] in mutual_set,
+            })
 
     return {
         "picks": enriched,
@@ -1457,6 +1503,23 @@ logger = logging.getLogger(__name__)
 @app.on_event("startup")
 async def on_startup():
     await seed_database()
+    # Performance indexes for hot-path queries (idempotent)
+    try:
+        await db.likes.create_index("liker_id")
+        await db.likes.create_index([("liker_id", 1), ("liked_id", 1)])
+        await db.blocks.create_index("blocker_id")
+        await db.blocks.create_index("blocked_id")
+        await db.matches.create_index([("user1_id", 1), ("matched_at", -1)])
+        await db.matches.create_index([("user2_id", 1), ("matched_at", -1)])
+        await db.matches.create_index("match_id", unique=True)
+        await db.messages.create_index([("match_id", 1), ("created_at", -1)])
+        await db.profiles.create_index("user_id", unique=True)
+        await db.profiles.create_index([("onboarding_complete", 1), ("state", 1)])
+        await db.user_sessions.create_index("session_token", unique=True)
+        await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
+        await db.users.create_index("email", unique=True)
+    except Exception as e:
+        logger.warning(f"Index creation warning (non-fatal): {e}")
     logger.info("Reel Connection API started and seeded.")
 
 

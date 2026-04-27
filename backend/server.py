@@ -786,12 +786,20 @@ async def get_my_profile(current: User = Depends(get_current_user)):
 async def update_my_profile(payload: ProfileUpdateRequest, current: User = Depends(get_current_user)):
     update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
 
-    # Enforce allowed cities
-    if "location" in update_data and update_data["location"] not in ALLOWED_CITIES:
+    # Enforce allowed states
+    if "state" in update_data and update_data["state"] not in ALLOWED_STATE_CODES:
         raise HTTPException(
             status_code=400,
-            detail=f"Reel Connection is currently only available in: {', '.join(ALLOWED_CITIES)}."
+            detail=f"Reel Connection is currently available in: {', '.join(ALLOWED_STATE_CODES)}."
         )
+
+    # Build "location" string from city + state if either provided
+    if "city" in update_data or "state" in update_data:
+        existing = await db.profiles.find_one({"user_id": current.user_id}, {"_id": 0})
+        c = update_data.get("city") or (existing.get("city") if existing else None)
+        s = update_data.get("state") or (existing.get("state") if existing else None)
+        if c and s:
+            update_data["location"] = f"{c}, {s}"
 
     # Auto-compute age preferences = entered_age ± 5 (min floor 18)
     if "age" in update_data and update_data["age"]:
